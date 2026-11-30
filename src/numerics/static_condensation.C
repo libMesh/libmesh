@@ -49,7 +49,8 @@ StaticCondensation::StaticCondensation(const MeshBase & mesh,
     _sc_is_initialized(false),
     _have_cached_values(false),
     _parallel_type(INVALID_PARALLELIZATION),
-    _uncondensed_dofs_only(false)
+    _uncondensed_dofs_only(false),
+    _unit_diagonal_for_decoupled_dofs(false)
 {
   _scp = std::make_unique<StaticCondensationPreconditioner>(*this);
 }
@@ -215,6 +216,11 @@ void StaticCondensation::close()
       EigenMatrix result = matrix_data.Auu;
       if (!_uncondensed_dofs_only)
         {
+          if (_unit_diagonal_for_decoupled_dofs)
+            for (const auto i : make_range(matrix_data.Acc.rows()))
+              if (matrix_data.Acc.row(i).isZero(0) && matrix_data.Acc.col(i).isZero(0) &&
+                  matrix_data.Acu.row(i).isZero(0) && matrix_data.Auc.col(i).isZero(0))
+                matrix_data.Acc(i, i) = 1;
           matrix_data.AccFactor = matrix_data.Acc.partialPivLu();
           result -= matrix_data.Auc * matrix_data.AccFactor.solve(matrix_data.Acu);
         }

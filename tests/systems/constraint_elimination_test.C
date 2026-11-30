@@ -24,6 +24,8 @@
 #include <libmesh/reduced_sparse_matrix.h>
 #include <libmesh/static_condensation_dof_map.h>
 #include <libmesh/static_condensation.h>
+#include <array>
+#include <cmath>
 
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
@@ -379,6 +381,7 @@ public:
   CPPUNIT_TEST(testReducedNullSpace);
 #ifdef LIBMESH_HAVE_EIGEN
   CPPUNIT_TEST(testCondensedReducedSolve);
+  CPPUNIT_TEST(testCondensedDecoupledDofs);
   CPPUNIT_TEST(testNonlinearElimination);
   CPPUNIT_TEST(testNonlinearEliminationEnforcedConstraints);
 #endif
@@ -739,6 +742,88 @@ private:
     for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
       LIBMESH_ASSERT_NUMBERS_EQUAL(
           (*plain_sys.solution)(i), (*condensed_sys.solution)(i), std::sqrt(TOLERANCE) * TOLERANCE);
+  }
+
+  /**
+   * A statically condensed matrix assembled for only one of two variables has zero rows and
+   * columns for the condensed dofs of the other. With unit_diagonal_for_decoupled_dofs() these
+   * dofs drop out of the condensation. Then the condensed matrices of the two variables sum to the
+   * condensed matrix of both, because the variables do not couple
+   */
+  void testCondensedDecoupledDofs()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 3, 3, 0., 1., 0., 1., QUAD9);
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<LinearImplicitSystem>("sys");
+    sys.create_static_condensation();
+    // Third order hierarchic shape functions have interior dofs to condense
+    sys.add_variable("u", THIRD, HIERARCHIC);
+    sys.add_variable("v", THIRD, HIERARCHIC);
+    es.init();
+
+    auto & both = cast_ref<StaticCondensation &>(sys.add_matrix("both"));
+    std::array<StaticCondensation *, 2> single = {
+        &cast_ref<StaticCondensation &>(sys.add_matrix("u")),
+        &cast_ref<StaticCondensation &>(sys.add_matrix("v"))};
+    for (auto * const mat : single)
+      mat->unit_diagonal_for_decoupled_dofs();
+
+    // A mass plus Laplacian element matrix for each variable, with a different weight per variable
+    const DofMap & dof_map = sys.get_dof_map();
+    const FEType fe_type = dof_map.variable_type(0);
+    auto fe = FEBase::build(2, fe_type);
+    QGauss qrule(2, fe_type.default_quadrature_order());
+    fe->attach_quadrature_rule(&qrule);
+    const auto & JxW = fe->get_JxW();
+    const auto & phi = fe->get_phi();
+    const auto & dphi = fe->get_dphi();
+    std::vector<dof_id_type> dofs;
+    DenseMatrix<Number> Ke;
+    for (const Elem * elem : mesh.active_local_element_ptr_range())
+      {
+        fe->reinit(elem);
+        for (auto * const mat : {&both, single[0], single[1]})
+          mat->set_current_elem(*elem);
+        for (const auto var : make_range(2u))
+          {
+            dof_map.dof_indices(elem, dofs, var);
+            Ke.resize(dofs.size(), dofs.size());
+            for (const auto qp : index_range(JxW))
+              for (const auto i : index_range(dofs))
+                for (const auto j : index_range(dofs))
+                  Ke(i, j) += JxW[qp] * (var + 1.) *
+                              (phi[i][qp] * phi[j][qp] + dphi[i][qp] * dphi[j][qp]);
+            both.add_matrix(Ke, dofs);
+            single[var]->add_matrix(Ke, dofs);
+          }
+      }
+
+    for (auto * const mat : {&both, single[0], single[1]})
+      mat->close();
+
+    // Compare the actions on a vector. A NaN entry of a condensed matrix propagates to the norms
+    // and fails the comparison.
+    const auto & condensed_both = both.get_condensed_mat();
+    const auto & sc_map = sys.get_dof_map().get_static_condensation();
+    auto x = NumericVector<Number>::build(mesh.comm());
+    x->init(sc_map.n_dofs(), sc_map.n_local_dofs());
+    for (const auto i : make_range(x->first_local_index(), x->last_local_index()))
+      x->set(i, 1. + std::sin(Real(i)));
+    x->close();
+    auto y_both = x->zero_clone();
+    auto y_single = x->zero_clone();
+    auto y = x->zero_clone();
+    condensed_both.vector_mult(*y_both, *x);
+    for (auto * const mat : single)
+      {
+        mat->get_condensed_mat().vector_mult(*y, *x);
+        *y_single += *y;
+      }
+    *y_single -= *y_both;
+    CPPUNIT_ASSERT(y_single->l2_norm() <= TOLERANCE * TOLERANCE * y_both->l2_norm());
   }
 
   /**

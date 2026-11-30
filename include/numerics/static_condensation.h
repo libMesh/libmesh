@@ -202,6 +202,15 @@ public:
   void uncondensed_dofs_only() { _uncondensed_dofs_only = true; }
 
   /**
+   * Sets that a condensed dof whose element row and column are zero, in both the condensed and
+   * the uncondensed blocks, gets a unit diagonal entry before the element factorization. Such a dof is decoupled, so the unit entry leaves the Schur
+   * complement unchanged and keeps \f$ A_{cc} \f$ invertible. This is useful for a matrix that is
+   * assembled for only some of the condensed variables, e.g. an auxiliary operator for
+   * preconditioning
+   */
+  void unit_diagonal_for_decoupled_dofs() { _unit_diagonal_for_decoupled_dofs = true; }
+
+  /**
    * Add \p vars to the list of variables not to condense. This can be useful when some variable's
    * equation is discretized with a DG method or if including the variable in the condensed block
    * diagonal would result in it being singular
@@ -302,6 +311,10 @@ private:
   /// complement we won't attempt to invert zero element matrices corresponding to the condensed
   /// dofs
   bool _uncondensed_dofs_only;
+
+  /// Whether a condensed dof with a zero element row and column gets a unit diagonal entry before
+  /// the element factorization
+  bool _unit_diagonal_for_decoupled_dofs;
 };
 
 inline const SparseMatrix<Number> & StaticCondensation::get_condensed_mat() const
