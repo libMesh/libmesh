@@ -468,6 +468,7 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
     case HEX8:
     case HEX20:
     case HEX27:
+    case HEX64:
       {
         v = {
           ASPECT_RATIO,

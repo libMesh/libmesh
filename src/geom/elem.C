@@ -3508,6 +3508,8 @@ unsigned int Elem::local_side_node (const ElemType t,
       return Hex20::side_nodes_map[side][side_node];
     case HEX27:
       return Hex27::side_nodes_map[side][side_node];
+    case HEX64:
+      return Hex64::side_nodes_map[side][side_node];
     case PRISM6:
       return Prism6::side_nodes_map[side][side_node];
     case PRISM15:
