@@ -131,6 +131,9 @@ public:
    */
   virtual unsigned int n_sub_elem() const override { return 8; }
 
+  virtual std::vector<unsigned int>
+    edges_adjacent_to_node(const unsigned int n) const override;
+
   /**
    * \returns \p true if the specified (local) node number is a vertex.
    */

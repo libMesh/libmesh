@@ -37,6 +37,24 @@ const int Hex64::nodes_per_edge;
 // ------------------------------------------------------------
 // Hex64 class member functions
 
+
+std::vector<unsigned int>
+Hex64::edges_adjacent_to_node(const unsigned int n) const
+{
+  libmesh_assert_less(n, this->n_nodes());
+
+  // Vertices: use the shared Hex table. Edge nodes: two per edge, so
+  // nodes 8+2e and 9+2e are on edge e. Face/internal nodes are
+  // adjacent to no edge.
+  if (this->is_vertex(n))
+    return {std::begin(adjacent_edges_map[n]), std::end(adjacent_edges_map[n])};
+  else if (this->is_edge(n))
+    return {(n - this->n_vertices()) / 2};
+
+  libmesh_assert(this->is_face(n) || this->is_internal(n));
+  return {};
+}
+
 bool Hex64::is_vertex(const unsigned int i) const
 {
   if (i < 8)
