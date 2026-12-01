@@ -122,7 +122,7 @@ public:
    * throws an error otherwise.
    */
   virtual unsigned int opposite_node(const unsigned int n,
-                                     const unsigned int s) const override final;
+                                     const unsigned int s) const override;
 
   /**
    * Don't hide Elem::key() defined in the base class.

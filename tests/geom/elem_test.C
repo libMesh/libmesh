@@ -208,6 +208,24 @@ public:
                 expected = q[i - 12];
                 has_expected = true;
               }
+            if (!has_expected && type == HEX64)
+              {
+                if (i < 56)
+                  {
+                    // Face node q of side s sits nearest the side's q-th vertex:
+                    // bilinear weights 4/9 (that vertex), 2/9 (each neighbor), 1/9 (opposite).
+                    const unsigned int s = (i - 32) / 4, q = (i - 32) % 4;
+                    const auto side_nodes = elem->nodes_on_side(s);
+                    Point p[4];
+                    for (unsigned int j = 0; j != 4; ++j)
+                      p[j] = elem->master_point(side_nodes[j]);
+                    expected = (4*p[q] + 2*p[(q+1)%4] + 2*p[(q+3)%4] + p[(q+2)%4]) / 9;
+                  }
+                else
+                  // Interior node j sits 1/3 of the way from the origin toward vertex j
+                  expected = elem->master_point(i - 56) / 3;
+                has_expected = true;
+              }
             if (!has_expected)
               {
                 for (const auto s : elem->side_index_range())

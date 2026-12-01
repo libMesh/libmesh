@@ -3576,7 +3576,7 @@ unsigned int Elem::local_edge_node (const ElemType t,
     case HEX27:
       return Hex27::edge_nodes_map[edge][edge_node];
     case HEX64:
-      return Hex27::edge_nodes_map[edge][edge_node];
+      return Hex64::edge_nodes_map[edge][edge_node];
     case PRISM6:
       return Prism6::edge_nodes_map[edge][edge_node];
     case PRISM15:

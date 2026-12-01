@@ -186,6 +186,29 @@ unsigned int Hex64::local_edge_node(unsigned int edge,
   return Hex64::edge_nodes_map[edge][edge_node];
 }
 
+unsigned int Hex64::opposite_node(const unsigned int node_in,
+                                  const unsigned int side_in) const
+{
+  libmesh_assert_less (node_in, this->n_nodes());
+  libmesh_assert_less (side_in, this->n_sides());
+  libmesh_assert(this->is_node_on_side(node_in, side_in));
+
+  // Coordinate axis normal to each side: sides 0/5 -> z, 1/3 -> y, 2/4 -> x
+  static const unsigned char normal_axis[6] = {2, 1, 0, 1, 0, 2};
+  const unsigned int axis = normal_axis[side_in];
+
+  // Reflect the node's reference position across the mid-plane
+  // normal to that axis, then find the node sitting there.
+  Point target = this->master_point(node_in);
+  target(axis) = -target(axis);
+
+  for (unsigned int n = 0; n != this->n_nodes(); ++n)
+    if ((this->master_point(n) - target).norm() < TOLERANCE)
+      return n;
+
+  libmesh_error_msg("No opposite node found for node " << node_in
+                    << " on side " << side_in);
+}
 
 
 std::unique_ptr<Elem> Hex64::build_side_ptr (const unsigned int i)
