@@ -548,11 +548,6 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
   switch (q)
     {
 
-    case ASPECT_RATIO:
-      bounds.first  = 1.;
-      bounds.second = 4.;
-      break;
-
     case SKEW_ANGLE:
       bounds.first  = 0.;
       bounds.second = 0.5;

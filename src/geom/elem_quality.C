@@ -469,7 +469,6 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
     case HEX27:
       {
         v = {
-          ASPECT_RATIO,
           CONDITION,
           DIAGONAL,
           DISTORTION,
