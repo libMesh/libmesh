@@ -24,6 +24,7 @@
 #include "libmesh/cell_hex8.h"
 #include "libmesh/face_quad4.h"
 #include "libmesh/enum_elem_quality.h"
+#include "libmesh/enum_to_string.h"
 #include "libmesh/tensor_value.h"
 
 #include <array>
@@ -599,7 +600,10 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
       break;
 
     default:
-      libmesh_warning("Invalid quality measure chosen.");
+      libmesh_warning("Invalid quality measure: " << Utility::enum_to_string(q)
+          << " on a " << Utility::enum_to_string(this->type())
+          << " chosen."
+      );
       bounds.first  = -1;
       bounds.second = -1;
     }
