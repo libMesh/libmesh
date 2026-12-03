@@ -123,7 +123,7 @@ public:
    * \returns The degree of freedom map of the parent space: this can be a reduced space itself
    * or the full degree of freedom map
    */
-  const DofMapBase & parent_dof_map() const;
+  const DofMapBase & parent() const;
 
   /**
    * \returns The local retained degrees of freedom in the parent numbering, sorted. Entry \p i is
@@ -131,17 +131,6 @@ public:
    */
   const std::vector<dof_id_type> & local_retained_parent_dofs() const
   { return _local_retained_parent_dofs; }
-
-  /**
-   * \returns The nonlocal reduced degrees of freedom used by active local elements, sorted: the
-   * ghost entries of a ghosted vector on this space
-   */
-  const std::vector<dof_id_type> & send_list() const { return _send_list; }
-
-  /**
-   * \returns The ghost entries of a ghosted vector on the parent space
-   */
-  const std::vector<dof_id_type> & parent_send_list() const;
 
   /**
    * Whether field degree of freedom \p field_dof is retained: requires that both the parent retains
@@ -272,9 +261,6 @@ private:
 
   /// The local retained degrees of freedom in the parent numbering, sorted
   std::vector<dof_id_type> _local_retained_parent_dofs;
-
-  /// The nonlocal reduced degrees of freedom used by active local elements, sorted
-  std::vector<dof_id_type> _send_list;
 
   /// Whether \p reinit() has built the reduced space
   bool _initialized;
