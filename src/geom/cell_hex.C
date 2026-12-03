@@ -554,13 +554,6 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
       bounds.second = 0.5;
       break;
 
-    case SKEW:
-    case SHEAR:
-    case SHAPE:
-      bounds.first  = 0.3;
-      bounds.second = 1.;
-      break;
-
     case CONDITION:
       bounds.first  = 1.;
       bounds.second = 8.;
@@ -568,11 +561,6 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
 
     case SCALED_JACOBIAN:
       bounds.first  = 0.5;
-      bounds.second = 1.;
-      break;
-
-    case DISTORTION:
-      bounds.first  = 0.6;
       bounds.second = 1.;
       break;
 

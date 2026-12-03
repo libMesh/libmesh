@@ -429,10 +429,6 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
           MIN_ANGLE,
           MAX_DIHEDRAL_ANGLE,
           MIN_DIHEDRAL_ANGLE,
-          SHAPE,
-          SHEAR,
-          SIZE,
-          SKEW,
           SKEW_ANGLE,
           STRETCH,
           TAPER,
@@ -447,18 +443,13 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
     case TET14:
       {
         v = {
-          ASPECT_RATIO_BETA,
-          ASPECT_RATIO_GAMMA,
           CONDITION,
-          DISTORTION,
           JACOBIAN,
           SCALED_JACOBIAN,
           MAX_ANGLE,
           MIN_ANGLE,
           MAX_DIHEDRAL_ANGLE,
           MIN_DIHEDRAL_ANGLE,
-          SHAPE,
-          SIZE
         };
 
         break;
@@ -471,7 +462,6 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
         v = {
           CONDITION,
           DIAGONAL,
-          DISTORTION,
           JACOBIAN,
           SCALED_JACOBIAN,
           MAX_ANGLE,
@@ -479,9 +469,6 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
           MAX_DIHEDRAL_ANGLE,
           MIN_DIHEDRAL_ANGLE,
           SHAPE,
-          SHEAR,
-          SIZE,
-          SKEW,
           SKEW_ANGLE,
           STRETCH,
           TAPER

@@ -590,14 +590,6 @@ std::pair<Real, Real> Quad::qual_bounds (const ElemQuality q) const
       bounds.second = 1.;
       break;
 
-    case SHEAR:
-    case SHAPE:
-    case SKEW:
-    case SIZE:
-      bounds.first  = 0.3;
-      bounds.second = 1.;
-      break;
-
     case SKEW_ANGLE:
       bounds.first  = 0.;
       bounds.second = 0.5;
