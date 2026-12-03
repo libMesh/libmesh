@@ -114,24 +114,16 @@ public:
   void set_parent(const ReducedDofMap * parent) { _parent = parent; }
 
   /**
-   * \returns The reduced space this one is nested in, or null if we reduce the full space
-   */
-  const ReducedDofMap * parent() const { return _parent; }
-
-  /**
    * \returns The index of \p full_dof in the parent space, or \p DofObject::invalid_id if the
    * parent does not retain it. \p full_dof must be local or used by an active local element
    */
   dof_id_type parent_dof(dof_id_type full_dof) const;
 
   /**
-   * \returns The number of degrees of freedom in the parent space, globally and locally, and the
-   * parent index range of this rank
+   * \returns The degree of freedom map of the parent space: this can be a reduced space itself
+   * or the full degree of freedom map
    */
-  dof_id_type parent_n_dofs() const;
-  dof_id_type parent_n_local_dofs() const;
-  dof_id_type parent_first_dof() const;
-  dof_id_type parent_end_dof() const;
+  const DofMapBase & parent_dof_map() const;
 
   /**
    * \returns The local retained degrees of freedom in the parent numbering, sorted. Entry \p i is
@@ -272,7 +264,7 @@ private:
    */
   void record_retained_dof(dof_id_type full_dof);
 
-  /// The name of the reduced system
+  /// The name that will be assigned to the reduced system when it's created in \p reinit()
   const std::string _reduced_system_name;
 
   /// The reduced space this one is nested in, or null for the full space
@@ -322,6 +314,11 @@ private:
   /// Number of off-processor nonzeros in each local row of the reduced space
   std::vector<dof_id_type> _reduced_noz;
 };
+
+inline dof_id_type ReducedDofMap::parent_dof(const dof_id_type full_dof) const
+{
+  return _parent ? _parent->find_reduced_dof(full_dof) : full_dof;
+}
 
 inline const System & ReducedDofMap::reduced_system() const
 {

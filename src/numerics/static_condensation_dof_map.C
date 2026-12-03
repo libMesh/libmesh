@@ -83,6 +83,27 @@ void StaticCondensationDofMap::reinit()
       for (const auto & [full_dof, local_number] : map)
         dof_data.uncondensed_reduced_dofs[local_number] = this->reduced_dof(full_dof);
     }
+
+  // Check whether a constraint retained an interior degree of freedom that we
+  // assumed we could condense. This cannot happen for hanging node, Dirichlet,
+  // or periodic boundary constraints all of whom operate on degrees of freedom
+  // on the mesh skeleton. However, in theory a user constraint could make an
+  // interior dof a constraining dof. We don't currently support that case, so
+  // here we detect it and error
+  bool condensed_dof_retained_by_constraints = false;
+  for (const auto & [elem_id, dof_data] : _elem_to_dof_data)
+    {
+      libmesh_ignore(elem_id);
+      for (const auto & [full_dof, local_number] : dof_data.condensed_global_to_local_map)
+        {
+          libmesh_ignore(local_number);
+          if (this->find_reduced_dof(full_dof) != DofObject::invalid_id)
+            condensed_dof_retained_by_constraints = true;
+        }
+    }
+  libmesh_error_msg_if(condensed_dof_retained_by_constraints,
+                       "Static condensation does not support constraints in which a condensed "
+                       "(element interior) degree of freedom constrains another degree of freedom");
 }
 
 void StaticCondensationDofMap::clear()

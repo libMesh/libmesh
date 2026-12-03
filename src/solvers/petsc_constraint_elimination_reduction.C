@@ -59,12 +59,6 @@ numeric_index_type PetscConstraintEliminationReduction<T>::n_dofs() const
 }
 
 template <typename T>
-dof_id_type PetscConstraintEliminationReduction<T>::reduced_dof(const dof_id_type full_dof) const
-{
-  return _dof_map.find_reduced_dof(full_dof);
-}
-
-template <typename T>
 Vec PetscConstraintEliminationReduction<T>::create_vector() const
 {
   const auto & comm = this->_sys.comm();

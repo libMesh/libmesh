@@ -95,7 +95,9 @@ void _dummy_function(void) {}
 
 void Build::sorted_connected_dofs(const Elem * elem,
                                   std::vector<dof_id_type> & dofs_vi,
-                                  unsigned int vi)
+                                  unsigned int vi,
+                                  std::vector<dof_id_type> & full_dofs,
+                                  std::vector<dof_id_type> & unretained_dofs)
 {
   if (this->reduced)
   {
@@ -105,35 +107,35 @@ void Build::sorted_connected_dofs(const Elem * elem,
 
     // We'll record unretained dofs because we must check whether they're constrained later.
     // If they're constrained we must be sure to add the constraining dofs to dofs_vi
-    dummy_unretained.clear();
+    unretained_dofs.clear();
 
     auto total_and_retained_from_scalar_dofs_functor =
-        [&dofs_vi, this](const Elem & /*elem*/,
-                         std::vector<dof_id_type> & dof_indices,
-                         const std::vector<dof_id_type> & scalar_dof_indices)
+        [&dofs_vi, &unretained_dofs, this](const Elem & /*elem*/,
+                                           std::vector<dof_id_type> & dof_indices,
+                                           const std::vector<dof_id_type> & scalar_dof_indices)
     {
       dof_indices.insert(dof_indices.end(), scalar_dof_indices.begin(), scalar_dof_indices.end());
       for (const auto scalar_dof : scalar_dof_indices)
-        (this->reduced->retains_scalar_dof(scalar_dof) ? dofs_vi : dummy_unretained)
+        (this->reduced->retains_scalar_dof(scalar_dof) ? dofs_vi : unretained_dofs)
             .push_back(scalar_dof);
     };
 
     auto total_and_retained_from_field_dofs_functor =
-        [&dofs_vi, this](const Elem & functor_elem,
-                        const unsigned int node_num,
-                        const unsigned int var_num,
-                        std::vector<dof_id_type> & dof_indices,
-                        const dof_id_type field_dof)
+        [&dofs_vi, &unretained_dofs, this](const Elem & functor_elem,
+                                           const unsigned int node_num,
+                                           const unsigned int var_num,
+                                           std::vector<dof_id_type> & dof_indices,
+                                           const dof_id_type field_dof)
     {
       dof_indices.push_back(field_dof);
       (this->reduced->retains_field_dof(functor_elem, node_num, var_num, field_dof)
            ? dofs_vi
-           : dummy_unretained)
+           : unretained_dofs)
           .push_back(field_dof);
     };
 
     dof_map.dof_indices(elem,
-                        dummy_vec,
+                        full_dofs,
                         vi,
                         total_and_retained_from_scalar_dofs_functor,
                         total_and_retained_from_field_dofs_functor,
@@ -144,9 +146,10 @@ void Build::sorted_connected_dofs(const Elem * elem,
     // constraining dofs. An unretained constrained dof is absent from dofs_vi, so the
     // find_connected_dofs() call below does not see it. Add its constraining dofs here.
     // DofMap::process_constraints() expands each constraint row until it references only
-    // unconstrained dofs, so one level of lookup (no recursion) is sufficient here
+    // unconstrained dofs, before we build reduced sparsity patterns, so one level of lookup
+    // is sufficient here
     const auto & constraints = dof_map.get_dof_constraints();
-    for (const auto unretained : dummy_unretained)
+    for (const auto unretained : unretained_dofs)
       if (const auto it = constraints.find(unretained); it != constraints.end())
         for (const auto & [constraining_dof, weight] : it->second)
           {
@@ -312,6 +315,7 @@ void Build::operator()(const ConstElemRange & range)
     const unsigned int n_var = dof_map.n_variables();
 
     std::vector<std::vector<dof_id_type> > element_dofs_i(n_var);
+    std::vector<dof_id_type> full_dofs, unretained_dofs;
 
     std::vector<const Elem *> coupled_neighbors;
     for (const auto & elem : range)
@@ -342,7 +346,7 @@ void Build::operator()(const ConstElemRange & range)
                                             fake_elem_end,
                                             DofObject::invalid_processor_id);
         for (unsigned int vi=0; vi<n_var; vi++)
-          this->sorted_connected_dofs(elem, element_dofs_i[vi], vi);
+          this->sorted_connected_dofs(elem, element_dofs_i[vi], vi, full_dofs, unretained_dofs);
 
         for (unsigned int vi=0; vi<n_var; vi++)
           for (const auto & [partner, ghost_coupling] : elements_to_couple)
@@ -361,7 +365,8 @@ void Build::operator()(const ConstElemRange & range)
                       else
                         {
                           std::vector<dof_id_type> partner_dofs;
-                          this->sorted_connected_dofs(partner, partner_dofs, idx);
+                          this->sorted_connected_dofs(
+                              partner, partner_dofs, idx, full_dofs, unretained_dofs);
                           this->handle_vi_vj(element_dofs_i[vi], partner_dofs);
                         }
                     }
@@ -375,7 +380,8 @@ void Build::operator()(const ConstElemRange & range)
                       else
                         {
                           std::vector<dof_id_type> partner_dofs;
-                          this->sorted_connected_dofs(partner, partner_dofs, vj);
+                          this->sorted_connected_dofs(
+                              partner, partner_dofs, vj, full_dofs, unretained_dofs);
                           this->handle_vi_vj(element_dofs_i[vi], partner_dofs);
                         }
                     }
