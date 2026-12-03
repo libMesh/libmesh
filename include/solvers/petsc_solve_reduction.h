@@ -80,12 +80,6 @@ public:
   virtual numeric_index_type n_dofs() const = 0;
 
   /**
-   * \returns The index in \f$ y \f$ of the local full degree of freedom \p full_dof, or \p
-   * DofObject::invalid_id if \f$ y \f$ does not hold it
-   */
-  virtual dof_id_type reduced_dof(dof_id_type full_dof) const = 0;
-
-  /**
    * \returns A new vector with the layout of \f$ y \f$. The caller owns it
    */
   virtual Vec create_vector() const = 0;

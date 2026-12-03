@@ -44,7 +44,6 @@ public:
 
   virtual numeric_index_type n_local_dofs() const override;
   virtual numeric_index_type n_dofs() const override;
-  virtual dof_id_type reduced_dof(dof_id_type full_dof) const override { return full_dof; }
   virtual Vec create_vector() const override;
   virtual void begin_solve(PetscVector<T> & x, PetscVector<T> & r) override;
   virtual void end_solve() override {}

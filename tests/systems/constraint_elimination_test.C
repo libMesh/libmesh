@@ -22,6 +22,7 @@
 #include <libmesh/static_condensation.h>
 #include <libmesh/static_condensation_dof_map.h>
 
+#include <regex>
 #include <set>
 #include <tuple>
 
@@ -221,6 +222,31 @@ private:
 };
 
 /**
+ * Constrains the dof on the first vertex of element 0 to equal the first interior dof of the
+ * element, so that a condensed dof is a constraining dof
+ */
+class InteriorConstrainingDofConstraint : public System::Constraint
+{
+public:
+  InteriorConstrainingDofConstraint(System & sys) : _sys(sys) {}
+
+  virtual void constrain() override
+  {
+    const auto sys_num = _sys.number();
+    const Elem * const elem = _sys.get_mesh().query_elem_ptr(0);
+    if (!elem || elem->processor_id() != _sys.processor_id())
+      return;
+    // HIERARCHIC interior dofs belong to the element, not to its interior node
+    DofConstraintRow row;
+    row[elem->dof_number(sys_num, 0, 0)] = 1.;
+    _sys.get_dof_map().add_constraint_row(elem->node_ref(0).dof_number(sys_num, 0, 0), row);
+  }
+
+private:
+  System & _sys;
+};
+
+/**
  * Assembles the matrix of the linear operator -div(grad u) + u_x into \p mat outside of any solve,
  * with homogeneous constraints. The advection term makes the operator non-symmetric, so that the
  * test can tell a constrained row of C^T K C from a constrained column. The
@@ -274,6 +300,9 @@ public:
   CPPUNIT_TEST(testReducedNullSpace);
 #ifdef LIBMESH_HAVE_EIGEN
   CPPUNIT_TEST(testCondensedReducedSolve);
+#ifdef LIBMESH_ENABLE_EXCEPTIONS
+  CPPUNIT_TEST(testCondensedConstrainingDof);
+#endif
 #endif
 
   CPPUNIT_TEST_SUITE_END();
@@ -640,6 +669,48 @@ private:
       LIBMESH_ASSERT_NUMBERS_EQUAL(
           (*plain_sys.solution)(i), (*condensed_sys.solution)(i), std::sqrt(TOLERANCE) * TOLERANCE);
   }
+
+#if defined(LIBMESH_HAVE_EIGEN) && defined(LIBMESH_ENABLE_EXCEPTIONS)
+  /**
+   * Static condensation eliminates each condensed dof within its element, so it must reject a
+   * constraint in which a condensed dof constrains another dof
+   */
+  void testCondensedConstrainingDof()
+  {
+    LOG_UNIT_TEST;
+
+    // Only the rank that owns the condensed dof detects the error, so throwing on a subset of a
+    // communicator would leave the other ranks out of sync. Run on one rank by itself
+    if (TestCommWorld->rank() != 0)
+      return;
+    Parallel::Communicator comm_self;
+
+    Mesh mesh(comm_self);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD9);
+
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<LinearImplicitSystem>("sys");
+    sys.create_static_condensation();
+    // Third order hierarchic shape functions have interior dofs to condense
+    sys.add_variable("u", THIRD, HIERARCHIC);
+    InteriorConstrainingDofConstraint constraint(sys);
+    sys.attach_constraint_object(constraint);
+
+    // Check the message too, so that an unrelated error cannot pass the test
+    bool threw_desired_exception = false;
+    try
+      {
+        es.init();
+      }
+    catch (libMesh::LogicError & e)
+      {
+        const std::regex msg_regex("condensed \\(element interior\\)");
+        CPPUNIT_ASSERT(std::regex_search(e.what(), msg_regex));
+        threw_desired_exception = true;
+      }
+    CPPUNIT_ASSERT(threw_desired_exception);
+  }
+#endif
 
   /**
    * The reduced degrees of freedom of a variable on an element must belong to that variable, even
