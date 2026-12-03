@@ -531,17 +531,6 @@ public:
 
 
   /**
-   * \returns A constant reference to the \p _send_list for this processor.
-   *
-   * The \p _send_list contains the global indices of all the
-   * variables in the global solution vector that influence the
-   * current processor.  This information can be used for gathers at
-   * each solution step to retrieve solution values needed for
-   * computation.
-   */
-  const std::vector<dof_id_type> & get_send_list() const { return _send_list; }
-
-  /**
    * \returns A constant reference to the \p _n_nz list for this processor.
    *
    * The vector contains the bandwidth of the on-processor coupling for each
@@ -2186,12 +2175,6 @@ private:
    * variable v
    */
   std::vector<dof_id_type> _first_scalar_df;
-
-  /**
-   * A list containing all the global DOF indices that affect the
-   * solution on my processor.
-   */
-  std::vector<dof_id_type> _send_list;
 
   /**
    * Function object to call to add extra entries to the sparsity pattern

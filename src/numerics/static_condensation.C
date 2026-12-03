@@ -107,8 +107,8 @@ void StaticCondensation::init(const ParallelType type)
   if (!this->initialized())
     {
       // The operator acts on the parent space of the static condensation dof map
-      const auto n = _reduced_dof_map.parent_dof_map().n_dofs();
-      const auto n_local = _reduced_dof_map.parent_dof_map().n_local_dofs();
+      const auto n = _reduced_dof_map.parent().n_dofs();
+      const auto n_local = _reduced_dof_map.parent().n_local_dofs();
       libmesh_assert(n == n_local || type != SERIAL);
       PetscMatrixShellMatrix<Number>::init(n, n, n_local, n_local);
       _parallel_type = type;
@@ -182,9 +182,9 @@ void StaticCondensation::init()
   // Build the ghosted parent-space solution vector. Note that this is, in general, *not equal* to
   // the system solution, e.g. this may correspond to the solution for the Newton *update*
   _ghosted_parent_sol = NumericVector<Number>::build(this->comm());
-  _ghosted_parent_sol->init(_reduced_dof_map.parent_dof_map().n_dofs(),
-                            _reduced_dof_map.parent_dof_map().n_local_dofs(),
-                            _reduced_dof_map.parent_send_list(),
+  _ghosted_parent_sol->init(_reduced_dof_map.parent().n_dofs(),
+                            _reduced_dof_map.parent().n_local_dofs(),
+                            _reduced_dof_map.parent().get_send_list(),
                             /*fast=*/false,
                             GHOSTED);
 
@@ -250,17 +250,17 @@ void StaticCondensation::setup() { libmesh_assert(this->closed()); }
 
 numeric_index_type StaticCondensation::m() const
 {
-  return _reduced_dof_map.parent_dof_map().n_dofs();
+  return _reduced_dof_map.parent().n_dofs();
 }
 
 numeric_index_type StaticCondensation::row_start() const
 {
-  return _reduced_dof_map.parent_dof_map().first_dof();
+  return _reduced_dof_map.parent().first_dof();
 }
 
 numeric_index_type StaticCondensation::row_stop() const
 {
-  return _reduced_dof_map.parent_dof_map().end_dof();
+  return _reduced_dof_map.parent().end_dof();
 }
 
 void StaticCondensation::set(const numeric_index_type full_i,

@@ -418,16 +418,11 @@ dof_id_type ReducedDofMap::find_reduced_dof(const dof_id_type full_dof) const
   return libmesh_map_find(_nonlocal_full_to_reduced, full_dof);
 }
 
-const DofMapBase & ReducedDofMap::parent_dof_map() const
+const DofMapBase & ReducedDofMap::parent() const
 {
   if (_parent)
     return *_parent;
   return _dof_map;
-}
-
-const std::vector<dof_id_type> & ReducedDofMap::parent_send_list() const
-{
-  return _parent ? _parent->send_list() : _dof_map.get_send_list();
 }
 
 dof_id_type ReducedDofMap::reduced_dof(const dof_id_type full_dof) const
