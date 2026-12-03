@@ -602,7 +602,7 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
     default:
       libmesh_warning("Invalid quality measure: " << Utility::enum_to_string(q)
           << " on a " << Utility::enum_to_string(this->type())
-          << " chosen."
+          << " element."
       );
       bounds.first  = -1;
       bounds.second = -1;
