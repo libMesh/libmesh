@@ -110,6 +110,18 @@ public:
   dof_id_type n_dofs_on_processor(const processor_id_type proc) const;
 
   /**
+   * \returns A constant reference to the \p _send_list for this processor.
+   *
+   * The \p _send_list contains the global indices of all the
+   * variables in the global solution vector that influence the
+   * current processor.  This information can be used for gathers at
+   * each solution step to retrieve solution values needed for
+   * computation. These are the ghost entries of a ghosted vector in
+   * this degree of freedom space.
+   */
+  const std::vector<dof_id_type> & get_send_list() const { return _send_list; }
+
+  /**
    * \returns The number of degrees of freedom on this processor.
    */
   dof_id_type n_local_dofs() const { return this->n_dofs_on_processor(this->processor_id()); }
@@ -162,6 +174,12 @@ protected:
    * Total number of degrees of freedom.
    */
   dof_id_type _n_dfs;
+
+  /**
+   * A list containing all the global DOF indices that affect the
+   * solution on my processor.
+   */
+  std::vector<dof_id_type> _send_list;
 
 #ifdef LIBMESH_ENABLE_AMR
 
