@@ -227,18 +227,22 @@ private:
    */
   std::unordered_set<dof_id_type> hashed_dof_sets;
 
-  /// A dummy work vector to avoid repeated memory allocations
-  std::vector<dof_id_type> dummy_vec;
-
-  /// A work vector of the unretained dofs on an element, when building a reduced space pattern
-  std::vector<dof_id_type> dummy_unretained;
-
   void handle_vi_vj(const std::vector<dof_id_type> & element_dofs_i,
                     const std::vector<dof_id_type> & element_dofs_j);
 
+  /**
+   * Fills \p dofs_vi with the sorted dofs of variable \p vi on \p elem and the dofs they connect
+   * to through constraints. When building a reduced space pattern, \p dofs_vi omits the unretained
+   * dofs of variable \p vi on \p elem but keeps the dofs that constrain them (which are always retained regardless of the reduction dof map). On return, \p full_dofs holds all dofs of variable \p vi on
+   * \p elem, and \p unretained_dofs holds the dofs among them that the reduced space does not
+   * retain. Without a reduced space, this function does not use \p full_dofs or \p
+   * unretained_dofs.
+   */
   void sorted_connected_dofs(const Elem * elem,
                              std::vector<dof_id_type> & dofs_vi,
-                             unsigned int vi);
+                             unsigned int vi,
+                             std::vector<dof_id_type> & full_dofs,
+                             std::vector<dof_id_type> & unretained_dofs);
 
   SparsityPattern::Graph sparsity_pattern;
 
