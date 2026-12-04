@@ -618,7 +618,7 @@ public:
 
   void setUpNewFE()
   {
-    FEType fe_type = _sys->variable_type(0);
+    const FEType fe_type = _sys->variable_type(0);
     this->_fe = FEBase::build(_dim, fe_type);
     this->_fe->attach_quadrature_rule(_nonconst_qrule.get());
   }
@@ -1250,7 +1250,7 @@ public:
     q_points[1](0) = 1.0; q_points[1](1) = 0.0; weights[1] = weights[0];
     q_points[2](0) = 0.0; q_points[2](1) = 1.0; weights[2] = weights[0];
 
-    FEType fe_type = this->_sys->variable_type(0);
+    const FEType fe_type = this->_sys->variable_type(0);
     std::unique_ptr<FEBase> fe (FEBase::build(this->_dim, fe_type));
     const int extraorder = 3;
     std::unique_ptr<QBase> qrule (fe_type.default_quadrature_rule (this->_dim, extraorder));
