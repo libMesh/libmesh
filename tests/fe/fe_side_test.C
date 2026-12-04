@@ -51,12 +51,12 @@ public:
 
     // If we're a 2D mesh on a 3D libMesh build we should be able to
     // handle inverted elements just fine.  Let's test that.
-    BoundaryInfo & bdy_info = this->_mesh->get_boundary_info();
-    for (auto e : this->_mesh->element_ptr_range())
+    BoundaryInfo & bdy_info = this->_nonconst_mesh->get_boundary_info();
+    for (auto e : this->_nonconst_mesh->element_ptr_range())
       if (!(e->id() % 3) && e->dim() < LIBMESH_DIM)
         e->flip(&bdy_info);
 
-    FEType fe_type = this->_sys->variable_type(0);
+    FEType fe_type = this->_fe->get_fe_type();
     _fe_side = FEBase::build(this->_dim, fe_type);
 
     _qrule_side = std::make_unique<QGauss>(this->_dim-1, fe_type.default_quadrature_order());
@@ -111,17 +111,18 @@ public:
     if (family == CLOUGH && libMesh::n_threads() > 1)
       return;
 
-    for (auto e : this->_mesh->active_local_element_ptr_range())
+    std::vector<dof_id_type> dof_indices;
+    const auto & dof_map = this->_sys->get_dof_map();
+
+    for (auto & e : this->_mesh->active_local_element_ptr_range())
       {
-        this->_elem = e;
+        dof_map.dof_indices(e, dof_indices);
 
-        this->_sys->get_dof_map().dof_indices(this->_elem, this->_dof_indices);
-
-        for (unsigned int s=0; s != this->_elem->n_sides(); ++s)
+        for (unsigned int s=0; s != e->n_sides(); ++s)
           {
-            _fe_side->reinit(this->_elem, s);
+            _fe_side->reinit(e, s);
 
-            f();
+            f(*e, dof_indices);
           }
       }
   }
@@ -130,12 +131,13 @@ public:
   {
     LOG_UNIT_TEST;
 
-    auto f = [this]() {
+    auto f = [this](const Elem &,
+                    const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
 
       auto phi = this->_fe_side->get_phi();
       CPPUNIT_ASSERT(phi.size());
-      CPPUNIT_ASSERT_EQUAL(phi.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(phi.size(), dof_indices.size());
 
       std::size_t n_qp = phi[0].size();
       CPPUNIT_ASSERT(n_qp > 0);
@@ -147,7 +149,7 @@ public:
         {
           Number u = 0;
           for (auto d : index_range(phi))
-            u += phi[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            u += phi[d][qp] * (*this->_current_sol)(dof_indices[d]);
 
           const Point p = xyz[qp];
           Real x = p(0),
@@ -181,12 +183,13 @@ public:
   {
     LOG_UNIT_TEST;
 
-    auto f = [this]() {
+    auto f = [this](const Elem & elem,
+                    const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
 
       auto dphi = this->_fe_side->get_dphi();
       CPPUNIT_ASSERT(dphi.size() > 0);
-      CPPUNIT_ASSERT_EQUAL(dphi.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(dphi.size(), dof_indices.size());
 
       std::size_t n_qp = dphi[0].size();
       CPPUNIT_ASSERT(n_qp > 0);
@@ -197,13 +200,13 @@ public:
       auto normals = this->_fe_side->get_normals();
       CPPUNIT_ASSERT_EQUAL(n_qp, normals.size());
 
-      const Point c =  this->_elem->vertex_average();
+      const Point c = elem.vertex_average();
 
       for (auto qp : index_range(dphi[0]))
         {
           Gradient grad_u = 0;
           for (auto d : index_range(dphi))
-            grad_u += dphi[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            grad_u += dphi[d][qp] * (*this->_current_sol)(dof_indices[d]);
 
           const Point p = xyz[qp];
           const Point n = normals[qp];
@@ -260,19 +263,20 @@ public:
   {
     LOG_UNIT_TEST;
 
-    auto f = [this]() {
+    auto f = [this](const Elem &,
+                    const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
 
       auto dphidx = this->_fe_side->get_dphidx();
       CPPUNIT_ASSERT(dphidx.size() > 0);
-      CPPUNIT_ASSERT_EQUAL(dphidx.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(dphidx.size(), dof_indices.size());
 #if LIBMESH_DIM > 1
       auto dphidy = this->_fe_side->get_dphidy();
-      CPPUNIT_ASSERT_EQUAL(dphidy.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(dphidy.size(), dof_indices.size());
 #endif
 #if LIBMESH_DIM > 2
       auto dphidz = this->_fe_side->get_dphidz();
-      CPPUNIT_ASSERT_EQUAL(dphidz.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(dphidz.size(), dof_indices.size());
 #endif
 
       std::size_t n_qp = dphidx[0].size();
@@ -289,12 +293,12 @@ public:
           Number grad_u_x = 0, grad_u_y = 0, grad_u_z = 0;
           for (auto d : index_range(dphidx))
             {
-              grad_u_x += dphidx[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              grad_u_x += dphidx[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #if LIBMESH_DIM > 1
-              grad_u_y += dphidy[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              grad_u_y += dphidy[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #endif
 #if LIBMESH_DIM > 2
-              grad_u_z += dphidz[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              grad_u_z += dphidz[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #endif
             }
 
@@ -350,12 +354,13 @@ public:
     if (family == SZABAB)
       return;
 
-    auto f = [this]() {
+    auto f = [this](const Elem &,
+                    const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
 
       auto d2phi = this->_fe_side->get_d2phi();
       CPPUNIT_ASSERT(d2phi.size() > 0);
-      CPPUNIT_ASSERT_EQUAL(d2phi.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phi.size(), dof_indices.size());
 
       std::size_t n_qp = d2phi[0].size();
       CPPUNIT_ASSERT(n_qp > 0);
@@ -370,7 +375,7 @@ public:
         {
           Tensor hess_u;
           for (auto d : index_range(d2phi))
-            hess_u += d2phi[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            hess_u += d2phi[d][qp] * (*this->_current_sol)(dof_indices[d]);
 
           // We can only trust the tangential-tangential components of
           // hessians, t1'*H*t2 for tangential vectors t1 and t2, to
@@ -434,25 +439,26 @@ public:
     if (family == SZABAB)
       return;
 
-    auto f = [this]() {
+    auto f = [this](const Elem &,
+                    const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
 
       auto d2phidx2 = this->_fe_side->get_d2phidx2();
       CPPUNIT_ASSERT(d2phidx2.size() > 0);
-      CPPUNIT_ASSERT_EQUAL(d2phidx2.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidx2.size(), dof_indices.size());
 #if LIBMESH_DIM > 1
       auto d2phidxdy = this->_fe_side->get_d2phidxdy();
-      CPPUNIT_ASSERT_EQUAL(d2phidxdy.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidxdy.size(), dof_indices.size());
       auto d2phidy2 = this->_fe_side->get_d2phidy2();
-      CPPUNIT_ASSERT_EQUAL(d2phidy2.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidy2.size(), dof_indices.size());
 #endif
 #if LIBMESH_DIM > 2
       auto d2phidxdz = this->_fe_side->get_d2phidxdz();
-      CPPUNIT_ASSERT_EQUAL(d2phidxdz.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidxdz.size(), dof_indices.size());
       auto d2phidydz = this->_fe_side->get_d2phidydz();
-      CPPUNIT_ASSERT_EQUAL(d2phidydz.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidydz.size(), dof_indices.size());
       auto d2phidz2 = this->_fe_side->get_d2phidz2();
-      CPPUNIT_ASSERT_EQUAL(d2phidz2.size(), this->_dof_indices.size());
+      CPPUNIT_ASSERT_EQUAL(d2phidz2.size(), dof_indices.size());
 #endif
 
       std::size_t n_qp = d2phidx2[0].size();
@@ -469,15 +475,15 @@ public:
           Tensor hess_u;
           for (auto d : index_range(d2phidx2))
             {
-              hess_u(0,0) += d2phidx2[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              hess_u(0,0) += d2phidx2[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #if LIBMESH_DIM > 1
-              hess_u(0,1) += d2phidxdy[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-              hess_u(1,1) += d2phidy2[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              hess_u(0,1) += d2phidxdy[d][qp] * (*this->_current_sol)(dof_indices[d]);
+              hess_u(1,1) += d2phidy2[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #endif
 #if LIBMESH_DIM > 2
-              hess_u(0,2) += d2phidxdz[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-              hess_u(1,2) += d2phidydz[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-              hess_u(2,2) += d2phidz2[d][qp] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+              hess_u(0,2) += d2phidxdz[d][qp] * (*this->_current_sol)(dof_indices[d]);
+              hess_u(1,2) += d2phidydz[d][qp] * (*this->_current_sol)(dof_indices[d]);
+              hess_u(2,2) += d2phidz2[d][qp] * (*this->_current_sol)(dof_indices[d]);
 #endif
             }
 
