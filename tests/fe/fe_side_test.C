@@ -56,47 +56,15 @@ public:
       if (!(e->id() % 3) && e->dim() < LIBMESH_DIM)
         e->flip(&bdy_info);
 
-    FEType fe_type = this->_sys->variable_type(0);
-    _fe_side = FEBase::build(this->_dim, fe_type);
-
+    const FEType fe_type = this->_sys->variable_type(0);
     _qrule_side = std::make_unique<QGauss>(this->_dim-1, fe_type.default_quadrature_order());
+  }
+
+  void setUpNewSideFE()
+  {
+    const FEType fe_type = this->_sys->variable_type(0);
+    _fe_side = FEBase::build(this->_dim, fe_type);
     _fe_side->attach_quadrature_rule(this->_qrule_side.get());
-
-    _fe_side->get_xyz();
-    _fe_side->get_normals();
-    _fe_side->get_phi();
-    _fe_side->get_dphi();
-    _fe_side->get_dphidx();
-#if LIBMESH_DIM > 1
-    _fe_side->get_dphidy();
-#endif
-#if LIBMESH_DIM > 2
-    _fe_side->get_dphidz();
-#endif
-
-#if LIBMESH_ENABLE_SECOND_DERIVATIVES
-
-    // Clough-Tocher elements still don't work multithreaded
-    if (family == CLOUGH && libMesh::n_threads() > 1)
-      return;
-
-    // Szabab elements don't have second derivatives yet
-    if (family == SZABAB)
-      return;
-
-    _fe_side->get_d2phi();
-    _fe_side->get_d2phidx2();
-#if LIBMESH_DIM > 1
-    _fe_side->get_d2phidxdy();
-    _fe_side->get_d2phidy2();
-#endif
-#if LIBMESH_DIM > 2
-    _fe_side->get_d2phidxdz();
-    _fe_side->get_d2phidydz();
-    _fe_side->get_d2phidz2();
-#endif
-
-#endif
   }
 
   void tearDown()
@@ -130,6 +98,9 @@ public:
   void testU()
   {
     LOG_UNIT_TEST;
+
+    this->setUpNewSideFE();
+    this->_fe_side->get_phi();
 
     auto f = [this](const Elem &,
                     const std::vector<dof_id_type> & dof_indices) {
@@ -182,6 +153,9 @@ public:
   void testGradU()
   {
     LOG_UNIT_TEST;
+
+    this->setUpNewSideFE();
+    this->_fe_side->get_dphi();
 
     auto f = [this](const Elem & elem,
                     const std::vector<dof_id_type> & dof_indices) {
@@ -262,6 +236,9 @@ public:
   void testGradUComp()
   {
     LOG_UNIT_TEST;
+
+    this->setUpNewSideFE();
+    this->_fe_side->get_dphi();
 
     auto f = [this](const Elem &,
                     const std::vector<dof_id_type> & dof_indices) {
@@ -354,6 +331,9 @@ public:
     if (family == SZABAB)
       return;
 
+    this->setUpNewSideFE();
+    this->_fe_side->get_d2phi();
+
     auto f = [this](const Elem &,
                     const std::vector<dof_id_type> & dof_indices) {
       Parameters dummy;
@@ -438,6 +418,9 @@ public:
     // Szabab elements don't have second derivatives yet
     if (family == SZABAB)
       return;
+
+    this->setUpNewSideFE();
+    this->_fe_side->get_d2phi();
 
     auto f = [this](const Elem &,
                     const std::vector<dof_id_type> & dof_indices) {
