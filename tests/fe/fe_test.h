@@ -280,19 +280,44 @@ protected:
   /// Name of the case, can be used in the test to switch cases
   std::string _case_name;
 
-  unsigned int _dim, _nx, _ny, _nz;
-  Elem *_elem;
-  std::vector<dof_id_type> _dof_indices;
-  System * _sys;
-  std::unique_ptr<Mesh> _mesh;
-  std::unique_ptr<EquationSystems> _es;
+  static constexpr Real
+    _value_tol = TOLERANCE * sqrt(TOLERANCE),
+    // We see 6.5*tol*sqrt(tol) errors on cubic Hermites with the fe_cubic
+    // hermite test function
+    // On Tri7 we see 10*tol*sqrt(tol) errors, even!
+    // On Tet14 Monomial gives us at least 13*tol*sqrt(tol) in some cases
+    _grad_tol = 15 * TOLERANCE * sqrt(TOLERANCE),
+    _hess_tol = sqrt(TOLERANCE); // FIXME: we see some ~1e-5 errors?!?
+
+  // Things we should be able to build once and then reuse without
+  // modification.  Tests should never refer to anything with
+  // "nonconst" in the name.
+  std::unique_ptr<Mesh> _nonconst_mesh;
+  std::vector<dof_id_type> _nonconst_dof_indices;
+  std::unique_ptr<EquationSystems> _nonconst_es;
+  System * _nonconst_sys;
+  const Elem *_nonconst_elem;
+  std::unique_ptr<QGauss> _nonconst_qrule;
+
+  // References for tests to use
+  const Mesh * _mesh;
+  const System * const & _sys = _nonconst_sys;
+  const std::vector<dof_id_type> & _dof_indices = _nonconst_dof_indices;
+  const Elem * const & _elem = _nonconst_elem;
+  const NumericVector<Number> *_current_sol;
+  const QGauss * _qrule;
+
+  // Things we expect individual tests to mutate
   std::unique_ptr<FEBase> _fe;
-  std::unique_ptr<QGauss> _qrule;
 
-  Real _value_tol, _grad_tol, _hess_tol;
+  // Things we can't make static const without moving Elem arrays to
+  // .h files
+  unsigned int _dim, _nx, _ny, _nz;
 
-  /// The offset, as a fraction of an edge, of the points past the vertices
-  Real _past_vertex_offset;
+  // Reference vertices have coordinates of 0 and +/-1, so with a power of two offset the
+  // barycentric coordinates of each point, and their sums and differences, are computed
+  // exactly. A combination which vanishes on a point is then evaluated as exactly zero.
+  static constexpr Real _past_vertex_offset = 0.25;
 
   /// The factor by which the tolerances grow at the points past the vertices
   Real _past_vertex_tol_factor;
@@ -365,32 +390,39 @@ protected:
   }
 
 public:
-  void setUp()
+  void setUpSystem()
   {
-    _mesh = std::make_unique<Mesh>(*TestCommWorld);
+    _nonconst_mesh = std::make_unique<Mesh>(*TestCommWorld);
+
+    _mesh = _nonconst_mesh.get();
+
     _dim = Elem::type_to_dim_map[elem_type];
-    const unsigned int build_ny = (_dim > 1) * build_nx;
-    const unsigned int build_nz = (_dim > 2) * build_nx;
+    _nx = 10; // magic number, "enough" testing
+    _ny = (_dim > 1) ? _nx : 1;
+    _nz = (_dim > 2) ? _nx : 1;
+
+    const unsigned int build_ny = (_dim > 1) * build_nx,
+                       build_nz = (_dim > 2) * build_nx;
 
     unsigned char weight_index = 0;
 
     if (family == RATIONAL_BERNSTEIN)
       {
         // Make sure we can handle non-zero weight indices
-        _mesh->add_node_integer("buffer integer");
+        _nonconst_mesh->add_node_integer("buffer integer");
 
         // Default weight to 1.0 so we don't get NaN from contains_point
         // checks with a default GhostPointNeighbors ghosting
         const Real default_weight = 1.0;
         weight_index = cast_int<unsigned char>
-          (_mesh->add_node_datum<Real>("rational_weight", true,
+          (_nonconst_mesh->add_node_datum<Real>("rational_weight", true,
                                        &default_weight));
         libmesh_assert_not_equal_to(weight_index, 0);
 
         // Set mapping data but not type, since here we're testing
         // rational basis functions in the FE space but testing then
         // with Lagrange bases for the mapping space.
-        _mesh->set_default_mapping_data(weight_index);
+        _nonconst_mesh->set_default_mapping_data(weight_index);
       }
 
     if (elem_type == C0POLYGON)
@@ -399,19 +431,19 @@ public:
         // one non-skewed so a MONOMIAL basis will be able to exactly
         // represent the polynomials we're projecting.
 
-        _mesh->add_point(Point(0, 0), 0);
-        _mesh->add_point(Point(1, 0), 1);
-        _mesh->add_point(Point(1+cos(2*libMesh::pi/5), sin(2*libMesh::pi/5)), 2);
-        _mesh->add_point(Point(0.5, sin(2*libMesh::pi/5)+sin(libMesh::pi/5)), 3);
-        _mesh->add_point(Point(-cos(2*libMesh::pi/5), sin(2*libMesh::pi/5)), 4);
+        _nonconst_mesh->add_point(Point(0, 0), 0);
+        _nonconst_mesh->add_point(Point(1, 0), 1);
+        _nonconst_mesh->add_point(Point(1+cos(2*libMesh::pi/5), sin(2*libMesh::pi/5)), 2);
+        _nonconst_mesh->add_point(Point(0.5, sin(2*libMesh::pi/5)+sin(libMesh::pi/5)), 3);
+        _nonconst_mesh->add_point(Point(-cos(2*libMesh::pi/5), sin(2*libMesh::pi/5)), 4);
 
         std::unique_ptr<Elem> polygon = std::make_unique<C0Polygon>(5);
         for (auto i : make_range(5))
-          polygon->set_node(i, _mesh->node_ptr(i));
+          polygon->set_node(i, _nonconst_mesh->node_ptr(i));
         polygon->set_id() = 0;
 
-        _mesh->add_elem(std::move(polygon));
-        _mesh->prepare_for_use();
+        _nonconst_mesh->add_elem(std::move(polygon));
+        _nonconst_mesh->prepare_for_use();
       }
     else if (elem_type == C0POLYHEDRON)
       {
@@ -422,14 +454,14 @@ public:
         //
         // See elem_test.h for the limitations here.
 
-        _mesh->add_point(Point(0, 0, 0), 0);
-        _mesh->add_point(Point(1, 0, 0), 1);
-        _mesh->add_point(Point(1, 1, 0), 2);
-        _mesh->add_point(Point(0, 1, 0), 3);
-        _mesh->add_point(Point(0, 0, 1), 4);
-        _mesh->add_point(Point(1, 0, 1), 5);
-        _mesh->add_point(Point(1, 1, 1), 6);
-        _mesh->add_point(Point(0, 1, 1), 7);
+        _nonconst_mesh->add_point(Point(0, 0, 0), 0);
+        _nonconst_mesh->add_point(Point(1, 0, 0), 1);
+        _nonconst_mesh->add_point(Point(1, 1, 0), 2);
+        _nonconst_mesh->add_point(Point(0, 1, 0), 3);
+        _nonconst_mesh->add_point(Point(0, 0, 1), 4);
+        _nonconst_mesh->add_point(Point(1, 0, 1), 5);
+        _nonconst_mesh->add_point(Point(1, 1, 1), 6);
+        _nonconst_mesh->add_point(Point(0, 1, 1), 7);
 
         // Pick case
         std::vector<std::vector<unsigned int>> nodes_on_side;
@@ -458,19 +490,19 @@ public:
             const auto & nodes_on_s = nodes_on_side[s];
             sides[s] = std::make_shared<C0Polygon>(nodes_on_s.size());
             for (auto i : index_range(nodes_on_s))
-              sides[s]->set_node(i, _mesh->node_ptr(nodes_on_s[i]));
+              sides[s]->set_node(i, _nonconst_mesh->node_ptr(nodes_on_s[i]));
           }
 
         std::unique_ptr<libMesh::Node> mid_elem_node;
         std::unique_ptr<Elem> polyhedron = std::make_unique<C0Polyhedron>(sides, mid_elem_node);
-        _mesh->add_elem(std::move(polyhedron));
+        _nonconst_mesh->add_elem(std::move(polyhedron));
         if (mid_elem_node)
-          _mesh->add_node(std::move(mid_elem_node));
-        _mesh->prepare_for_use();
+          _nonconst_mesh->add_node(std::move(mid_elem_node));
+        _nonconst_mesh->prepare_for_use();
       }
     else
       {
-        MeshTools::Generation::build_cube (*_mesh,
+        MeshTools::Generation::build_cube (*_nonconst_mesh,
                                            build_nx, build_ny, build_nz,
                                            0., 1., 0., 1., 0., 1.,
                                            elem_type);
@@ -480,14 +512,14 @@ public:
     // element even when we're using an element type that requires
     // more than one element to fill out a square or cube.
 #if 0
-    for (dof_id_type i = 0; i != _mesh->max_elem_id(); ++i)
+    for (dof_id_type i = 0; i != _nonconst_mesh->max_elem_id(); ++i)
       {
-        Elem * elem = _mesh->query_elem_ptr(i);
+        Elem * elem = _nonconst_mesh->query_elem_ptr(i);
         if (elem && elem->id())
-          _mesh->delete_elem(elem);
+          _nonconst_mesh->delete_elem(elem);
       }
-    _mesh->prepare_for_use();
-    CPPUNIT_ASSERT_EQUAL(_mesh->n_elem(), dof_id_type(1));
+    _nonconst_mesh->prepare_for_use();
+    CPPUNIT_ASSERT_EQUAL(_nonconst_mesh->n_elem(), dof_id_type(1));
 #endif
 
     // Permute our elements randomly and rotate and skew our mesh so
@@ -499,21 +531,21 @@ public:
     if (family != HERMITE &&
         family != RATIONAL_BERNSTEIN)
       {
-        MeshTools::Modification::permute_elements(*_mesh);
+        MeshTools::Modification::permute_elements(*_nonconst_mesh);
 
         // Not yet testing manifolds embedded in higher-D space
         if (_dim > 1)
-          MeshTools::Modification::rotate(*_mesh, 4,
+          MeshTools::Modification::rotate(*_nonconst_mesh, 4,
                                           8*(_dim>2), 16*(_dim>2));
 
         SkewFunc skew_func;
-        MeshTools::Modification::redistribute(*_mesh, skew_func);
+        MeshTools::Modification::redistribute(*_nonconst_mesh, skew_func);
       }
 
     // Set rational weights so we can exactly match our test solution
     if (family == RATIONAL_BERNSTEIN)
       {
-        for (auto elem : _mesh->active_element_ptr_range())
+        for (auto elem : _nonconst_mesh->active_element_ptr_range())
           {
             // Workaround for nvc++ bug
             Elem & e = *elem;
@@ -542,66 +574,63 @@ public:
           }
       }
 
-    _mesh->complete_preparation();
-    _es = std::make_unique<EquationSystems>(*_mesh);
-    _sys = &(_es->add_system<System> ("SimpleSystem"));
-    _sys->add_variable("u", order, family);
-    _es->init();
+    _nonconst_mesh->complete_preparation();
+    _nonconst_es = std::make_unique<EquationSystems>(*_nonconst_mesh);
+    _nonconst_sys = &(_nonconst_es->add_system<System> ("SimpleSystem"));
+    libmesh_assert(_sys == _nonconst_sys);
+    _nonconst_sys->add_variable("u", order, family);
+    _nonconst_es->init();
 
     if (family == RATIONAL_BERNSTEIN && order > 1)
       {
-        _sys->project_solution(rational_test, rational_test_grad, _es->parameters);
+        _nonconst_sys->project_solution(rational_test, rational_test_grad, _nonconst_es->parameters);
       }
     else if (order > 3)
       {
-        _sys->project_solution(fe_quartic_test, fe_quartic_test_grad, _es->parameters);
+        _nonconst_sys->project_solution(fe_quartic_test, fe_quartic_test_grad, _nonconst_es->parameters);
       }
     // Lagrange "cubic" on Tet7 only supports a bubble function, not
     // all of P^3
     else if (FE_CAN_TEST_CUBIC)
       {
-        _sys->project_solution(fe_cubic_test, fe_cubic_test_grad, _es->parameters);
+        _nonconst_sys->project_solution(fe_cubic_test, fe_cubic_test_grad, _nonconst_es->parameters);
       }
     else if (order > 1)
       {
-        _sys->project_solution(quadratic_test, quadratic_test_grad, _es->parameters);
+        _nonconst_sys->project_solution(quadratic_test, quadratic_test_grad, _nonconst_es->parameters);
       }
     else
       {
-        _sys->project_solution(linear_test, linear_test_grad, _es->parameters);
+        _nonconst_sys->project_solution(linear_test, linear_test_grad, _nonconst_es->parameters);
       }
 
-    FEType fe_type = _sys->variable_type(0);
-    _fe = FEBase::build(_dim, fe_type);
+    const auto & rng = _nonconst_mesh->active_local_element_ptr_range();
+    _nonconst_elem = rng.begin() == rng.end() ? nullptr : *(rng.begin());
+    libmesh_assert(_elem == _nonconst_elem);
+
+    _nonconst_sys->get_dof_map().dof_indices(this->_elem, _nonconst_dof_indices);
+    _current_sol = _nonconst_sys->current_local_solution.get();
 
     // Create quadrature rule for use in computing dual shape coefficients
-    _qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
-    _fe->attach_quadrature_rule(_qrule.get());
+    const auto & dof_map = _sys->get_dof_map();
+    const auto & var = dof_map.variable(0);
+    const FEType fe_type = var.type();
+    _nonconst_qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
+    _qrule = _nonconst_qrule.get();
 
-    auto rng = _mesh->active_local_element_ptr_range();
-    this->_elem = rng.begin() == rng.end() ? nullptr : *(rng.begin());
+  }
 
-    _sys->get_dof_map().dof_indices(this->_elem, _dof_indices);
+  void setUpNewFE()
+  {
+    const FEType fe_type = _sys->variable_type(0);
+    this->_fe = FEBase::build(_dim, fe_type);
+    this->_fe->attach_quadrature_rule(_nonconst_qrule.get());
+  }
 
-    _nx = 10;
-    _ny = (_dim > 1) ? _nx : 1;
-    _nz = (_dim > 2) ? _nx : 1;
-
-    this->_value_tol = TOLERANCE * sqrt(TOLERANCE);
-
-    // We see 6.5*tol*sqrt(tol) errors on cubic Hermites with the fe_cubic
-    // hermite test function
-    // On Tri7 we see 10*tol*sqrt(tol) errors, even!
-    // On Tet14 Monomial gives us at least 13*tol*sqrt(tol) in some
-    // cases
-    this->_grad_tol = 15 * TOLERANCE * sqrt(TOLERANCE);
-
-    this->_hess_tol = sqrt(TOLERANCE); // FIXME: we see some ~1e-5 errors?!?
-
-    // Reference vertices have coordinates of 0 and +/-1, so with a power of two offset the
-    // barycentric coordinates of each point, and their sums and differences, are computed
-    // exactly. A combination which vanishes on a point is then evaluated as exactly zero.
-    this->_past_vertex_offset = 0.25;
+  void setUp()
+  {
+    if (!_nonconst_mesh.get())
+      setUpSystem();
 
     // Shape functions grow outside the element, and with them the rounding error in the
     // solution there, so evaluations past the vertices get looser tolerances. Along the line
@@ -614,37 +643,6 @@ public:
     for (unsigned int k = 1; k < static_cast<unsigned int>(order); ++k)
       t_prev = std::exchange(t, 2 * x * t - t_prev);
     this->_past_vertex_tol_factor = (order == CONSTANT) ? 1 : t;
-
-    // Prerequest everything we'll want to calculate later.
-    _fe->get_phi();
-    _fe->get_dphi();
-    _fe->get_dphidx();
-#if LIBMESH_DIM > 1
-    _fe->get_dphidy();
-#endif
-#if LIBMESH_DIM > 2
-    _fe->get_dphidz();
-#endif
-
-#if LIBMESH_ENABLE_SECOND_DERIVATIVES
-
-    // Szabab elements don't have second derivatives yet
-    if (family == SZABAB)
-      return;
-
-    _fe->get_d2phi();
-    _fe->get_d2phidx2();
-#if LIBMESH_DIM > 1
-    _fe->get_d2phidxdy();
-    _fe->get_d2phidy2();
-#endif
-#if LIBMESH_DIM > 2
-    _fe->get_d2phidxdz();
-    _fe->get_d2phidydz();
-    _fe->get_d2phidz2();
-#endif
-
-#endif
   }
 
   void tearDown() {}
@@ -866,6 +864,9 @@ public:
       if (!this->_elem)
         return;
 
+      this->setUpNewFE();
+      auto & phi = this->_fe->get_phi();
+
       this->_fe->reinit(this->_elem);
 
       bool satisfies_partition_of_unity = true;
@@ -873,7 +874,7 @@ public:
       {
         Real phi_sum = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
-          phi_sum += this->_fe->get_phi()[d][qp];
+          phi_sum += phi[d][qp];
         if (phi_sum < (1 - TOLERANCE) || phi_sum > (1 + TOLERANCE))
         {
           satisfies_partition_of_unity = false;
@@ -947,9 +948,11 @@ public:
     if (!this->_elem)
       return;
 
+    this->setUpNewFE();
+    this->_fe->get_nothing();
     this->_fe->reinit(this->_elem);
 
-    const FEType fe_type = this->_sys->variable_type(0);
+    const FEType fe_type = this->_fe->get_fe_type();
 
     unsigned int my_n_dofs = 0;
 
@@ -994,7 +997,7 @@ public:
 
         Number u = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
-          u += this->_fe->get_phi()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+          u += this->_fe->get_phi()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 
         Number true_u;
 
@@ -1017,12 +1020,16 @@ public:
   void testU()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_phi();
     testLoop(checkU(this->_value_tol));
   }
 
   void testUPastVertices()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_phi();
     testPastVerticesLoop(checkU(this->_past_vertex_tol_factor * this->_value_tol));
   }
 
@@ -1035,6 +1042,7 @@ public:
       return;
 
     // Request dual calculations
+    this->setUpNewFE();
     this->_fe->get_dual_phi();
 
     // reinit using the default quadrature rule in order to calculate the dual coefficients
@@ -1052,7 +1060,7 @@ public:
 
         Gradient grad_u = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
-          grad_u += this->_fe->get_dphi()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+          grad_u += this->_fe->get_dphi()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 
         RealGradient true_grad = this->true_gradient(p);
 
@@ -1070,18 +1078,24 @@ public:
   void testGradU()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
     testLoop(checkGradU(this->_grad_tol));
   }
 
   void testGradUPastVertices()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
     testPastVerticesLoop(checkGradU(this->_past_vertex_tol_factor * this->_grad_tol));
   }
 
   void testGradUComp()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
 
     auto f = [this](Point p)
       {
@@ -1090,12 +1104,12 @@ public:
         Number grad_u_x = 0, grad_u_y = 0, grad_u_z = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
           {
-            grad_u_x += this->_fe->get_dphidx()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            grad_u_x += this->_fe->get_dphidx()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #if LIBMESH_DIM > 1
-            grad_u_y += this->_fe->get_dphidy()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            grad_u_y += this->_fe->get_dphidy()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #endif
 #if LIBMESH_DIM > 2
-            grad_u_z += this->_fe->get_dphidz()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            grad_u_z += this->_fe->get_dphidz()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #endif
           }
 
@@ -1117,18 +1131,21 @@ public:
 
   void testHessU()
   {
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
     LOG_UNIT_TEST;
 
     // Szabab elements don't have second derivatives yet
     if (family == SZABAB)
       return;
 
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+    this->setUpNewFE();
+    this->_fe->get_d2phi();
+
     auto f = [this](Point p)
       {
         Tensor hess_u;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
-          hess_u += this->_fe->get_d2phi()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+          hess_u += this->_fe->get_d2phi()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 
         // TODO: Yeah we'll test the ugly expressions later.
         if (family == RATIONAL_BERNSTEIN && order > 1)
@@ -1175,21 +1192,24 @@ public:
     if (family == SZABAB)
       return;
 
+    this->setUpNewFE();
+    this->_fe->get_d2phi();
+
     auto f = [this](Point p)
       {
         Number hess_u_xx = 0, hess_u_xy = 0, hess_u_yy = 0,
                hess_u_xz = 0, hess_u_yz = 0, hess_u_zz = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
           {
-            hess_u_xx += this->_fe->get_d2phidx2()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            hess_u_xx += this->_fe->get_d2phidx2()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #if LIBMESH_DIM > 1
-            hess_u_xy += this->_fe->get_d2phidxdy()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-            hess_u_yy += this->_fe->get_d2phidy2()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            hess_u_xy += this->_fe->get_d2phidxdy()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
+            hess_u_yy += this->_fe->get_d2phidy2()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #endif
 #if LIBMESH_DIM > 2
-            hess_u_xz += this->_fe->get_d2phidxdz()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-            hess_u_yz += this->_fe->get_d2phidydz()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
-            hess_u_zz += this->_fe->get_d2phidz2()[d][0] * (*this->_sys->current_local_solution)(this->_dof_indices[d]);
+            hess_u_xz += this->_fe->get_d2phidxdz()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
+            hess_u_yz += this->_fe->get_d2phidydz()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
+            hess_u_zz += this->_fe->get_d2phidz2()[d][0] * (*this->_current_sol)(this->_dof_indices[d]);
 #endif
           }
 
@@ -1234,7 +1254,7 @@ public:
     q_points[1](0) = 1.0; q_points[1](1) = 0.0; weights[1] = weights[0];
     q_points[2](0) = 0.0; q_points[2](1) = 1.0; weights[2] = weights[0];
 
-    FEType fe_type = this->_sys->variable_type(0);
+    const FEType fe_type = this->_sys->variable_type(0);
     std::unique_ptr<FEBase> fe (FEBase::build(this->_dim, fe_type));
     const int extraorder = 3;
     std::unique_ptr<QBase> qrule (fe_type.default_quadrature_rule (this->_dim, extraorder));
