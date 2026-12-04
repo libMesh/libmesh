@@ -200,19 +200,21 @@ public:
   LIBMESH_CPPUNIT_TEST_SUITE( PeriodicBCTest );
 
 #if LIBMESH_DIM > 1
-#if defined(LIBMESH_HAVE_SOLVER) && defined(LIBMESH_HAVE_EXODUS_API) && defined(LIBMESH_HAVE_GZSTREAM)
+#  if defined(LIBMESH_HAVE_SOLVER) && defined(LIBMESH_HAVE_EXODUS_API) && defined(LIBMESH_HAVE_GZSTREAM)
   CPPUNIT_TEST( testPeriodicLagrange2 );
-#endif
+#  endif
   CPPUNIT_TEST( testRedistributeToGhosts );
   CPPUNIT_TEST( testPeriodicSideHierarchicQuad9 );
   CPPUNIT_TEST( testPeriodicSideHierarchicTri6 );
-#ifdef LIBMESH_ENABLE_AMR
+#  ifdef LIBMESH_ENABLE_AMR
+#    ifdef LIBMESH_HAVE_SOLVER
   CPPUNIT_TEST( testDistributedRefinedConstraints );
   CPPUNIT_TEST( testSecondSystemConstraints );
   CPPUNIT_TEST( testReplacedDefaultGhosting );
+#    endif
   CPPUNIT_TEST( testRefinementAcrossSets );
   CPPUNIT_TEST( testRedundantSets );
-#endif
+#  endif
 #endif // LIBMESH_DIM > 1
 
   CPPUNIT_TEST_SUITE_END();
