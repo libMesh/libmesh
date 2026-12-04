@@ -68,6 +68,7 @@ public:
   CPPUNIT_TEST( testPoly2TriHolePerturbed );
   CPPUNIT_TEST( testPoly2TriHoleTangentPerturbed );
   CPPUNIT_TEST( testPoly2TriLargeCocircular );
+  CPPUNIT_TEST( testPoly2TriOffsetCocircular );
 
   CPPUNIT_TEST( testPoly2TriNonUniformRefined );
   CPPUNIT_TEST( testPoly2TriHolesNonUniformRefined );
@@ -1160,6 +1161,52 @@ public:
       area += elem->volume();
     mesh.comm().sum(area);
     LIBMESH_ASSERT_FP_EQUAL(area, 1.5 * 1.7 * scale * scale, TOLERANCE * scale * scale);
+  }
+
+
+  void testPoly2TriOffsetCocircular()
+  {
+    LOG_UNIT_TEST;
+
+    // A thin strip far from the origin, refined into triangles with
+    // circumradii of order 1e-5.  The rounding error of an absolute
+    // circumcenter, of order 1e-16 there, exceeds the swap tolerance
+    // of TOLERANCE*TOLERANCE times the circumradius.  The boundary
+    // point coordinates are exact in binary.
+    const unsigned int nx = 8, ny = 20;
+    const Real dx = Real(1) / (1 << 15), dy = Real(1) / (1 << 14);
+    const Real x0 = Real(1) / (1 << 8), y0 = 1;
+
+    Mesh mesh(*TestCommWorld);
+    dof_id_type id = 0;
+    for (const auto j : make_range(ny))
+      mesh.add_point(Point(x0, y0 + j * dy), id++);
+    for (const auto i : make_range(nx))
+      mesh.add_point(Point(x0 + i * dx, y0 + ny * dy), id++);
+    for (const auto j : make_range(ny))
+      mesh.add_point(Point(x0 + nx * dx, y0 + (ny - j) * dy), id++);
+    for (const auto i : make_range(nx))
+      mesh.add_point(Point(x0 + (nx - i) * dx, y0), id++);
+
+    // Whether restore_delaunay() meets a cocircular pair depends on the
+    // layout of the refinement points.  These sizes lie inside a range
+    // (nx = 8, ny = 20 to 40, desired area 0.1 to 0.3 dx*dy) in which
+    // an absolute circumcenter makes the swap check fail.
+    Poly2TriTriangulator triangulator(mesh);
+    commonSettings(triangulator);
+    triangulator.set_refine_boundary_allowed(false);
+    triangulator.desired_area() = 0.2 * dx * dy;
+    triangulator.triangulate();
+
+    // Without refinement the 2*(nx+ny) boundary points would give
+    // 2*(nx+ny)-2 triangles.
+    CPPUNIT_ASSERT_GREATER(static_cast<dof_id_type>(2 * (nx + ny) - 2), mesh.n_elem());
+
+    Real area = 0;
+    for (const auto & elem : mesh.active_local_element_ptr_range())
+      area += elem->volume();
+    mesh.comm().sum(area);
+    LIBMESH_ASSERT_FP_EQUAL(area, nx * dx * ny * dy, TOLERANCE * nx * dx * ny * dy);
   }
 
 
