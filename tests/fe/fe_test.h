@@ -577,6 +577,7 @@ public:
     _nonconst_mesh->complete_preparation();
     _nonconst_es = std::make_unique<EquationSystems>(*_nonconst_mesh);
     _nonconst_sys = &(_nonconst_es->add_system<System> ("SimpleSystem"));
+    libmesh_assert(_sys == _nonconst_sys);
     _nonconst_sys->add_variable("u", order, family);
     _nonconst_es->init();
 
@@ -605,6 +606,7 @@ public:
 
     const auto & rng = _nonconst_mesh->active_local_element_ptr_range();
     _nonconst_elem = rng.begin() == rng.end() ? nullptr : *(rng.begin());
+    libmesh_assert(_elem == _nonconst_elem);
 
     _nonconst_sys->get_dof_map().dof_indices(this->_elem, _nonconst_dof_indices);
     _current_sol = _nonconst_sys->current_local_solution.get();
