@@ -612,8 +612,9 @@ public:
     _current_sol = _nonconst_sys->current_local_solution.get();
 
     // Create quadrature rule for use in computing dual shape coefficients
-    auto & dof_map = _sys->get_dof_map();
-    const FEType fe_type = dof_map.variable_type(0);
+    const auto & dof_map = _sys->get_dof_map();
+    const auto & var = dof_map.variable(0);
+    const FEType fe_type = var.type();
     _nonconst_qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
     _qrule = _nonconst_qrule.get();
 
