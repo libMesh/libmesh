@@ -79,9 +79,16 @@ bool in_circumcircle(const Elem & elem,
 {
   libmesh_assert_equal_to(elem.n_vertices(), 3);
 
-  const Point circumcenter = elem.quasicircumcenter();
-  const Real radius = (elem.point(0) - circumcenter).norm();
-  const Real p_dist = (p - circumcenter).norm();
+  // Work relative to a vertex.  The absolute circumcenter carries a
+  // rounding error proportional to its distance from the origin,
+  // which for a small triangle far from the origin exceeds a
+  // tolerance relative to the circumradius.
+  const Point p0 = elem.point(0);
+  const Point circumcenter_minus_p0 =
+    circumcenter(Point(), elem.point(1) - p0, elem.point(2) - p0);
+
+  const Real radius = circumcenter_minus_p0.norm();
+  const Real p_dist = ((p - p0) - circumcenter_minus_p0).norm();
 
   return (p_dist - radius < tol * radius);
 
