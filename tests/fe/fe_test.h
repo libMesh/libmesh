@@ -297,6 +297,7 @@ protected:
   std::unique_ptr<EquationSystems> _nonconst_es;
   System * _nonconst_sys;
   const Elem *_nonconst_elem;
+  std::unique_ptr<QGauss> _nonconst_qrule;
 
   // References for tests to use
   const Mesh * _mesh;
@@ -304,10 +305,10 @@ protected:
   const std::vector<dof_id_type> & _dof_indices = _nonconst_dof_indices;
   const Elem * const & _elem = _nonconst_elem;
   const NumericVector<Number> *_current_sol;
+  const QGauss * _qrule;
 
   // Things we expect individual tests to mutate
   std::unique_ptr<FEBase> _fe;
-  std::unique_ptr<QGauss> _qrule;
 
   // Things we can't make static const without moving Elem arrays to
   // .h files
@@ -607,19 +608,25 @@ public:
 
     _nonconst_sys->get_dof_map().dof_indices(this->_elem, _nonconst_dof_indices);
     _current_sol = _nonconst_sys->current_local_solution.get();
+
+    // Create quadrature rule for use in computing dual shape coefficients
+    const FEType fe_type = _sys->variable_type(0);
+    _nonconst_qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
+    _qrule = _nonconst_qrule.get();
+
+  }
+
+  void setUpNewFE()
+  {
+    FEType fe_type = _sys->variable_type(0);
+    this->_fe = FEBase::build(_dim, fe_type);
+    this->_fe->attach_quadrature_rule(_nonconst_qrule.get());
   }
 
   void setUp()
   {
     if (!_nonconst_mesh.get())
       setUpSystem();
-
-    FEType fe_type = _sys->variable_type(0);
-    _fe = FEBase::build(_dim, fe_type);
-
-    // Create quadrature rule for use in computing dual shape coefficients
-    _qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
-    _fe->attach_quadrature_rule(_qrule.get());
 
     // Shape functions grow outside the element, and with them the rounding error in the
     // solution there, so evaluations past the vertices get looser tolerances. Along the line
@@ -632,37 +639,6 @@ public:
     for (unsigned int k = 1; k < static_cast<unsigned int>(order); ++k)
       t_prev = std::exchange(t, 2 * x * t - t_prev);
     this->_past_vertex_tol_factor = (order == CONSTANT) ? 1 : t;
-
-    // Prerequest everything we'll want to calculate later.
-    _fe->get_phi();
-    _fe->get_dphi();
-    _fe->get_dphidx();
-#if LIBMESH_DIM > 1
-    _fe->get_dphidy();
-#endif
-#if LIBMESH_DIM > 2
-    _fe->get_dphidz();
-#endif
-
-#if LIBMESH_ENABLE_SECOND_DERIVATIVES
-
-    // Szabab elements don't have second derivatives yet
-    if (family == SZABAB)
-      return;
-
-    _fe->get_d2phi();
-    _fe->get_d2phidx2();
-#if LIBMESH_DIM > 1
-    _fe->get_d2phidxdy();
-    _fe->get_d2phidy2();
-#endif
-#if LIBMESH_DIM > 2
-    _fe->get_d2phidxdz();
-    _fe->get_d2phidydz();
-    _fe->get_d2phidz2();
-#endif
-
-#endif
   }
 
   void tearDown() {}
@@ -801,7 +777,7 @@ public:
       if (this->_elem->runtime_topology())
         return;
 
-      const FEType fe_type = this->_fe->get_fe_type();
+      const FEType fe_type = this->_sys->variable_type(0);
       const unsigned int n_dofs = FEInterface::n_dofs(fe_type, this->_elem);
 
       std::vector<Number> elem_soln(n_dofs, 0), nodal_soln;
@@ -844,7 +820,7 @@ public:
                               elem_type == PYRAMID18)))
         return;
 
-      const FEType fe_type = this->_fe->get_fe_type();
+      const FEType fe_type = this->_sys->variable_type(0);
       const FEType vec_fe_type(fe_type.order, LAGRANGE_VEC);
       const unsigned int dim = this->_dim;
       const unsigned int n_dofs = FEInterface::n_dofs(fe_type, this->_elem);
@@ -884,6 +860,9 @@ public:
       if (!this->_elem)
         return;
 
+      this->setUpNewFE();
+      auto & phi = this->_fe->get_phi();
+
       this->_fe->reinit(this->_elem);
 
       bool satisfies_partition_of_unity = true;
@@ -891,7 +870,7 @@ public:
       {
         Real phi_sum = 0;
         for (std::size_t d = 0; d != this->_dof_indices.size(); ++d)
-          phi_sum += this->_fe->get_phi()[d][qp];
+          phi_sum += phi[d][qp];
         if (phi_sum < (1 - TOLERANCE) || phi_sum > (1 + TOLERANCE))
         {
           satisfies_partition_of_unity = false;
@@ -965,6 +944,8 @@ public:
     if (!this->_elem)
       return;
 
+    this->setUpNewFE();
+    this->_fe->get_nothing();
     this->_fe->reinit(this->_elem);
 
     const FEType fe_type = this->_fe->get_fe_type();
@@ -1035,12 +1016,16 @@ public:
   void testU()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_phi();
     testLoop(checkU(this->_value_tol));
   }
 
   void testUPastVertices()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_phi();
     testPastVerticesLoop(checkU(this->_past_vertex_tol_factor * this->_value_tol));
   }
 
@@ -1053,6 +1038,7 @@ public:
       return;
 
     // Request dual calculations
+    this->setUpNewFE();
     this->_fe->get_dual_phi();
 
     // reinit using the default quadrature rule in order to calculate the dual coefficients
@@ -1088,18 +1074,24 @@ public:
   void testGradU()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
     testLoop(checkGradU(this->_grad_tol));
   }
 
   void testGradUPastVertices()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
     testPastVerticesLoop(checkGradU(this->_past_vertex_tol_factor * this->_grad_tol));
   }
 
   void testGradUComp()
   {
     LOG_UNIT_TEST;
+    this->setUpNewFE();
+    this->_fe->get_dphi();
 
     auto f = [this](Point p)
       {
@@ -1135,13 +1127,16 @@ public:
 
   void testHessU()
   {
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
     LOG_UNIT_TEST;
 
     // Szabab elements don't have second derivatives yet
     if (family == SZABAB)
       return;
 
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+    this->setUpNewFE();
+    this->_fe->get_d2phi();
+
     auto f = [this](Point p)
       {
         Tensor hess_u;
@@ -1192,6 +1187,9 @@ public:
     // Szabab elements don't have second derivatives yet
     if (family == SZABAB)
       return;
+
+    this->setUpNewFE();
+    this->_fe->get_d2phi();
 
     auto f = [this](Point p)
       {
@@ -1252,7 +1250,7 @@ public:
     q_points[1](0) = 1.0; q_points[1](1) = 0.0; weights[1] = weights[0];
     q_points[2](0) = 0.0; q_points[2](1) = 1.0; weights[2] = weights[0];
 
-    FEType fe_type = this->_fe->get_fe_type();
+    FEType fe_type = this->_sys->variable_type(0);
     std::unique_ptr<FEBase> fe (FEBase::build(this->_dim, fe_type));
     const int extraorder = 3;
     std::unique_ptr<QBase> qrule (fe_type.default_quadrature_rule (this->_dim, extraorder));

@@ -56,7 +56,7 @@ public:
       if (!(e->id() % 3) && e->dim() < LIBMESH_DIM)
         e->flip(&bdy_info);
 
-    FEType fe_type = this->_fe->get_fe_type();
+    FEType fe_type = this->_sys->variable_type(0);
     _fe_side = FEBase::build(this->_dim, fe_type);
 
     _qrule_side = std::make_unique<QGauss>(this->_dim-1, fe_type.default_quadrature_order());
