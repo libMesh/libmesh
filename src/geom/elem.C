@@ -2111,7 +2111,7 @@ Real Elem::quality (const ElemQuality q) const
                          << "Returning 1."
                          << std::endl; );
 
-        return 1.;
+        return NAN;
       }
     }
 }
