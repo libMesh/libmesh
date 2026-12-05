@@ -194,7 +194,10 @@ int main(int argc, char ** argv)
       matrix->read(matname);
       matrix->get_transpose(*matrix);
 
-      old_mesh.copy_constraint_rows(*matrix);
+      const bool precondition_constraints =
+        libMesh::on_command_line("--inmat_precondition");
+
+      old_mesh.copy_constraint_rows(*matrix, precondition_constraints);
     }
 
   libMesh::out << "Mesh:" << std::endl;
