@@ -177,33 +177,78 @@ public:
             // if it sits on one, else a face, else the element itself.
             // Its vertices are what the node should be the centroid of.
             std::vector<unsigned int> subentity_vertices;
+            Point expected;
+            bool has_expected = false;
             if (elem->dim() > 1)
               for (const auto e : elem->edge_index_range())
                 {
                   const auto nodes = elem->nodes_on_edge(e);
-                  if (std::find(nodes.begin(), nodes.end(), i) != nodes.end())
-                    subentity_vertices = {nodes[0], nodes[1]};
-                }
-            if (subentity_vertices.empty())
-              for (const auto s : elem->side_index_range())
-                {
-                  const auto nodes = elem->nodes_on_side(s);
-                  if (std::find(nodes.begin(), nodes.end(), i) != nodes.end())
-                    for (auto n : nodes)
-                      if (elem->is_vertex(n))
-                        subentity_vertices.push_back(n);
-                }
-            if (subentity_vertices.empty())
-              for (const auto n : elem->node_index_range())
-                if (elem->is_vertex(n))
-                  subentity_vertices.push_back(n);
+                  const auto it = std::find(nodes.begin(), nodes.end(), i);
+                  if (it == nodes.end())
+                    continue;
 
-            Point centroid;
-            for (auto v : subentity_vertices)
-              centroid += elem->master_point(v);
-            centroid /= Real(subentity_vertices.size());
+                  // Convention: edge vertices first, then interior nodes in order
+                  // from nodes[0] toward nodes[1].
+                  libmesh_assert(elem->is_vertex(nodes[0]));
+                  libmesh_assert(elem->is_vertex(nodes[1]));
+                  libmesh_assert(!elem->is_vertex(i));
 
-            LIBMESH_ASSERT_REALVEC_EQUAL(centroid, elem->master_point(i),
+                  const Real k = (it - nodes.begin()) - 2;       // 0-based among interior
+                  const Real m = nodes.size() - 2;               // interior node count
+                  const Point a = elem->master_point(nodes[0]);
+                  const Point b = elem->master_point(nodes[1]);
+                  expected = a + (b - a) * ((k + 1) / (m + 1));
+                  has_expected = true;
+                  break;
+                }
+            if (!has_expected && type == QUAD16)
+              {
+                const Real t = Real(1)/3;
+                const Point q[4] = {{-t,-t}, {t,-t}, {t,t}, {-t,t}};
+                expected = q[i - 12];
+                has_expected = true;
+              }
+            if (!has_expected && type == HEX64)
+              {
+                if (i < 56)
+                  {
+                    // Face node q of side s sits nearest the side's q-th vertex:
+                    // bilinear weights 4/9 (that vertex), 2/9 (each neighbor), 1/9 (opposite).
+                    const unsigned int s = (i - 32) / 4, q = (i - 32) % 4;
+                    const auto side_nodes = elem->nodes_on_side(s);
+                    Point p[4];
+                    for (unsigned int j = 0; j != 4; ++j)
+                      p[j] = elem->master_point(side_nodes[j]);
+                    expected = (4*p[q] + 2*p[(q+1)%4] + 2*p[(q+3)%4] + p[(q+2)%4]) / 9;
+                  }
+                else
+                  // Interior node j sits 1/3 of the way from the origin toward vertex j
+                  expected = elem->master_point(i - 56) / 3;
+                has_expected = true;
+              }
+            if (!has_expected)
+              {
+                for (const auto s : elem->side_index_range())
+                  {
+                    const auto nodes = elem->nodes_on_side(s);
+                    if (std::find(nodes.begin(), nodes.end(), i) != nodes.end())
+                      for (auto n : nodes)
+                        if (elem->is_vertex(n))
+                          subentity_vertices.push_back(n);
+                  }
+                if (subentity_vertices.empty())
+                  for (const auto n : elem->node_index_range())
+                    if (elem->is_vertex(n))
+                      subentity_vertices.push_back(n);
+
+                Point centroid;
+                for (auto v : subentity_vertices)
+                  centroid += elem->master_point(v);
+                centroid /= Real(subentity_vertices.size());
+                expected = centroid;
+              }
+
+            LIBMESH_ASSERT_REALVEC_EQUAL(expected, elem->master_point(i),
                                          TOLERANCE*TOLERANCE);
           }
       }
@@ -1007,6 +1052,8 @@ public:
 #ifdef LIBMESH_ENABLE_AMR
     // We don't support refinement of all element types
     if (elem_type == EDGE4 ||
+        elem_type == QUAD16 ||
+        elem_type == HEX64 ||
         elem_type == PRISM20 ||
         elem_type == PYRAMID5 ||
         elem_type == PYRAMID13 ||
@@ -1239,6 +1286,8 @@ public:
             CPPUNIT_ASSERT(elem->is_internal(nd));
           else if ((elem->type() == QUAD9 || elem->type() == QUADSHELL9) && nd == 8)
             CPPUNIT_ASSERT(elem->is_internal(nd));
+          else if (elem->type() == QUAD16 && nd >= 12)
+            CPPUNIT_ASSERT(elem->is_internal(nd));
           else if (elem->type() == TRI7 && nd == 6)
             CPPUNIT_ASSERT(elem->is_internal(nd));
           else if (elem->type() == INFHEX18 && nd == 17)
@@ -1348,6 +1397,7 @@ INSTANTIATE_ELEMTEST(QUAD8);
 INSTANTIATE_ELEMTEST(QUADSHELL8);
 INSTANTIATE_ELEMTEST(QUAD9);
 INSTANTIATE_ELEMTEST(QUADSHELL9);
+INSTANTIATE_ELEMTEST(QUAD16);
 
 // This just tests with one pentagon, but better than nothing
 INSTANTIATE_ELEMTEST(C0POLYGON);
@@ -1369,6 +1419,7 @@ INSTANTIATE_ELEMTEST(TET14);
 INSTANTIATE_ELEMTEST(HEX8);
 INSTANTIATE_ELEMTEST(HEX20);
 INSTANTIATE_ELEMTEST(HEX27);
+INSTANTIATE_ELEMTEST(HEX64);
 
 INSTANTIATE_ELEMTEST(PRISM6);
 INSTANTIATE_ELEMTEST(PRISM15);
