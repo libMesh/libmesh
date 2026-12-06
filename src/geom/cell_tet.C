@@ -281,26 +281,9 @@ std::pair<Real, Real> Tet::qual_bounds (const ElemQuality q) const
   switch (q)
     {
 
-    case ASPECT_RATIO_BETA:
-    case ASPECT_RATIO_GAMMA:
-      bounds.first  = 1.;
-      bounds.second = 3.;
-      break;
-
-    case SIZE:
-    case SHAPE:
-      bounds.first  = 0.2;
-      bounds.second = 1.;
-      break;
-
     case CONDITION:
       bounds.first  = 1.;
       bounds.second = 3.;
-      break;
-
-    case DISTORTION:
-      bounds.first  = 0.6;
-      bounds.second = 1.;
       break;
 
     case SCALED_JACOBIAN:

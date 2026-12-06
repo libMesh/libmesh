@@ -24,6 +24,7 @@
 #include "libmesh/cell_hex8.h"
 #include "libmesh/face_quad4.h"
 #include "libmesh/enum_elem_quality.h"
+#include "libmesh/enum_to_string.h"
 #include "libmesh/tensor_value.h"
 
 #include <array>
@@ -548,21 +549,9 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
   switch (q)
     {
 
-    case ASPECT_RATIO:
-      bounds.first  = 1.;
-      bounds.second = 4.;
-      break;
-
     case SKEW_ANGLE:
       bounds.first  = 0.;
       bounds.second = 0.5;
-      break;
-
-    case SKEW:
-    case SHEAR:
-    case SHAPE:
-      bounds.first  = 0.3;
-      bounds.second = 1.;
       break;
 
     case CONDITION:
@@ -572,11 +561,6 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
 
     case SCALED_JACOBIAN:
       bounds.first  = 0.5;
-      bounds.second = 1.;
-      break;
-
-    case DISTORTION:
-      bounds.first  = 0.6;
       bounds.second = 1.;
       break;
 
@@ -604,7 +588,10 @@ std::pair<Real, Real> Hex::qual_bounds (const ElemQuality q) const
       break;
 
     default:
-      libmesh_warning("Invalid quality measure chosen.");
+      libmesh_warning("Invalid quality measure: " << Utility::enum_to_string(q)
+          << " on a " << Utility::enum_to_string(this->type())
+          << " element."
+      );
       bounds.first  = -1;
       bounds.second = -1;
     }
