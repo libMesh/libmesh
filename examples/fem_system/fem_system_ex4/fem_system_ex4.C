@@ -50,6 +50,8 @@
 // The systems and solvers we may use
 #include "heatsystem.h"
 #include "libmesh/diff_solver.h"
+#include "libmesh/petsc_diff_solver.h"
+#include "libmesh/newton_solver.h"
 #include "libmesh/euler_solver.h"
 #include "libmesh/steady_solver.h"
 
@@ -87,11 +89,11 @@ int main (int argc, char ** argv)
   // Read in parameters from the input file
   const Real global_tolerance          = infile("global_tolerance", 0.);
   const unsigned int nelem_target      = infile("n_elements", 400);
-  const Real deltat                    = infile("deltat", 0.005);
   const unsigned int coarsegridsize    = infile("coarsegridsize", 20);
   const unsigned int coarserefinements = infile("coarserefinements", 0);
   const unsigned int max_adaptivesteps = infile("max_adaptivesteps", 10);
   const unsigned int dim               = infile("dimension", 2);
+  const std::string slvr_type          = infile("solver_type", "newton");
 
   // Skip higher-dimensional examples on a lower-dimensional libMesh build
   libmesh_example_requires(dim <= LIBMESH_DIM, "2D/3D support");
@@ -175,13 +177,18 @@ int main (int argc, char ** argv)
   // Solve this as a steady system
   system.time_solver = std::make_unique<SteadySolver>(system);
 
-  // Initialize the system
-  equation_systems.init ();
+  // Set nonlinear solver options
+  if (slvr_type == "newton")
+    system.time_solver->diff_solver() = std::make_unique<NewtonSolver>(system);
+  else if (slvr_type == "petscdiff")
+#ifdef LIBMESH_HAVE_PETSC
+    system.time_solver->diff_solver() = std::make_unique<PetscDiffSolver>(system);
+#else
+  libmesh_example_requires(false, "--enable-petsc");
+#endif
+  else
+    libmesh_error_msg("Error: specified solver_type not understood");
 
-  // Set the time stepping options
-  system.deltat = deltat;
-
-  // And the nonlinear solver options
   DiffSolver & solver = *(system.time_solver->diff_solver().get());
   solver.quiet = infile("solver_quiet", true);
   solver.verbose = !solver.quiet;
@@ -190,9 +197,12 @@ int main (int argc, char ** argv)
   solver.relative_residual_tolerance = infile("relative_residual_tolerance", 0.0);
   solver.absolute_residual_tolerance = infile("absolute_residual_tolerance", 0.0);
 
-  // And the linear solver options
+  // And linear solver options
   solver.max_linear_iterations = infile("max_linear_iterations", 50000);
   solver.initial_linear_tolerance = infile("initial_linear_tolerance", 1.e-3);
+
+  // Initialize the system
+  equation_systems.init ();
 
   // Print information about the system to the screen.
   equation_systems.print_info();
@@ -230,10 +240,6 @@ int main (int argc, char ** argv)
           // target mesh size
           libmesh_assert_greater (nelem_target, 0);
 
-          // Kelly is a lousy estimator to use for a problem
-          // not in H1 - if we were doing more than a few
-          // timesteps we'd need to turn off or limit the
-          // maximum level of our adaptivity eventually
           error_estimator = std::make_unique<KellyErrorEstimator>();
         }
 
