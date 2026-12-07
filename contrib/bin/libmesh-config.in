@@ -19,7 +19,7 @@ usage ()
 {
   echo "usage: $0 --cppflags --cxxflags --include --libs"
   echo "       $0 --cxx"
-  echo "       $0 --kokkos-cxx --kokkos-cxxflags --kokkos-cppflags"
+  echo "       $0 --kokkos-cxx --kokkos-cxxflags --kokkos-cppflags --kokkos-ldflags"
   echo "       $0 --cc"
   echo "       $0 --fc"
   echo "       $0 --fflags"
@@ -108,6 +108,10 @@ while [ "x$1" != "x" ]; do
 
 	"--kokkos-cppflags")
 	    return_val="@KOKKOS_CPPFLAGS@ @KOKKOS_MPI_CPPFLAGS@ @KOKKOS_INCLUDES@ $return_val"
+	    ;;
+
+	"--kokkos-ldflags")
+	    return_val="@KOKKOS_DEVICE_LDFLAGS@ @KOKKOS_LDFLAGS@ @KOKKOS_MPI_LDFLAGS@ $return_val"
 	    ;;
 
 	"--f77")
