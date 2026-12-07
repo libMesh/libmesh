@@ -73857,6 +73857,22 @@ then :
 
           enablekokkos=yes
 
+                                                                                          acsm_kokkos_host_cxx=""
+          for acsm_word in $CXX; do
+            case $acsm_word in #(
+  -std=*) :
+     ;; #(
+  *) :
+    acsm_kokkos_host_cxx="$acsm_kokkos_host_cxx $acsm_word" ;;
+esac
+          done
+          acsm_kokkos_host_cxx=`echo $acsm_kokkos_host_cxx`
+          acsm_kokkos_std_flag=""
+          if test "x$acsm_cxx_version" != "x" && test "$acsm_cxx_version" != "0"
+then :
+  acsm_kokkos_std_flag="-std=c++$acsm_cxx_version"
+fi
+
                     if test "x$KOKKOS_CXX" = "x"
 then :
 
@@ -74119,7 +74135,7 @@ then :
   as_fn_error $? "nvcc not found but Kokkos CUDA backend requested" "$LINENO" 5
 fi
                   KOKKOS_CXX="$NVCC"
-                  KOKKOS_CXXFLAGS="--forward-unknown-to-host-compiler -x cu --extended-lambda --expt-relaxed-constexpr -ccbin $CXX $KOKKOS_CXXFLAGS"
+                  KOKKOS_CXXFLAGS="--forward-unknown-to-host-compiler -x cu --extended-lambda --expt-relaxed-constexpr -ccbin $acsm_kokkos_host_cxx $acsm_kokkos_std_flag $KOKKOS_CXXFLAGS"
 
 
                                     { printf "%s\n" "$as_me:${as_lineno-$LINENO}: Parsing Kokkos defined architectures" >&5
@@ -74216,6 +74232,7 @@ then :
   as_fn_error $? "hipcc not found but Kokkos HIP backend requested" "$LINENO" 5
 fi
                   KOKKOS_CXX="$HIPCC"
+                  KOKKOS_CXXFLAGS="$acsm_kokkos_std_flag $KOKKOS_CXXFLAGS"
                   ;;
                 sycl)
                   # Extract the first word of "icpx", so it can be a program name with args.
@@ -74270,7 +74287,7 @@ then :
   as_fn_error $? "icpx not found but Kokkos SYCL backend requested" "$LINENO" 5
 fi
                   KOKKOS_CXX="$ICPX"
-                  KOKKOS_CXXFLAGS="-fsycl"
+                  KOKKOS_CXXFLAGS="-fsycl $acsm_kokkos_std_flag"
                   KOKKOS_LDFLAGS="-fsycl $KOKKOS_LDFLAGS"
                   ;;
                 openmp)
@@ -74355,20 +74372,20 @@ then :
               { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for MPI compile flags to use with KOKKOS_CXX" >&5
 printf %s "checking for MPI compile flags to use with KOKKOS_CXX... " >&6; }
 
-                            KOKKOS_MPI_CPPFLAGS=`$CXX -showme:compile 2>/dev/null`
-              KOKKOS_MPI_LDFLAGS=`$CXX -showme:link 2>/dev/null`
+                            KOKKOS_MPI_CPPFLAGS=`$acsm_kokkos_host_cxx -showme:compile 2>/dev/null`
+              KOKKOS_MPI_LDFLAGS=`$acsm_kokkos_host_cxx -showme:link 2>/dev/null`
 
                             if test "x$KOKKOS_MPI_CPPFLAGS" = "x"
 then :
-  KOKKOS_MPI_CPPFLAGS=`$CXX -cxx='' -compile_info 2>/dev/null`
-                 KOKKOS_MPI_LDFLAGS=`$CXX -cxx='' -link_info 2>/dev/null`
+  KOKKOS_MPI_CPPFLAGS=`$acsm_kokkos_host_cxx -cxx='' -compile_info 2>/dev/null`
+                 KOKKOS_MPI_LDFLAGS=`$acsm_kokkos_host_cxx -cxx='' -link_info 2>/dev/null`
 
 fi
 
 	      	      	      	                    if test "x$KOKKOS_MPI_CPPFLAGS" = "x"
 then :
-  KOKKOS_MPI_CPPFLAGS=`$CXX -show -c test.c 2>/dev/null | sed 's/^^ * //'`
-                 KOKKOS_MPI_LDFLAGS=`$CXX -show -o a.out test.o 2>/dev/null | sed 's/^^ * //'`
+  KOKKOS_MPI_CPPFLAGS=`$acsm_kokkos_host_cxx -show -c test.c 2>/dev/null | sed 's/^^ * //'`
+                 KOKKOS_MPI_LDFLAGS=`$acsm_kokkos_host_cxx -show -o a.out test.o 2>/dev/null | sed 's/^^ * //'`
 
 fi
 
