@@ -35,6 +35,7 @@ muted_brown = u'#8c613c'
 muted_pink = u'#dc7ec0'
 muted_grey = u'#797979'
 muted_gold = u'#d5bb67'
+dark_green = u'#006400'
 
 fig = plt.figure()
 ax1 = fig.add_subplot(111)
@@ -289,12 +290,15 @@ pub_2026 = [
   '2026-09-01', 189,
   '2026-10-01', 201,
   '2026-11-01', 215,
+  '2026-12-01', 227,
 ]
 
 # 2027 monthly publication totals (first of each month)
 pub_2027 = [
+  '2026-09-01', 0,
   '2026-10-01', 4,
   '2026-11-01', 9,
+  '2026-12-01', 16,
 ]
 
 """
@@ -336,6 +340,7 @@ plot_one_year(2023, pub_2023, muted_grey)
 plot_one_year(2024, pub_2024, muted_yellow)
 plot_one_year(2025, pub_2025, muted_brown)
 plot_one_year(2026, pub_2026, muted_purple)
+plot_one_year(2027, pub_2027, dark_green)
 
 # Label beginning and end of year.
 ax1.set_xticks([0, 12])
