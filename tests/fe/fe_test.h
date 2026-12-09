@@ -299,13 +299,25 @@ protected:
   const Elem *_nonconst_elem;
   std::unique_ptr<QGauss> _nonconst_qrule;
 
-  // References for tests to use
+  // const access for tests to use - these are still members, rather
+  // than accessors to private members in a superclass, for backwards
+  // compatibility.
   const Mesh * _mesh;
-  const System * const & _sys = _nonconst_sys;
   const std::vector<dof_id_type> & _dof_indices = _nonconst_dof_indices;
-  const Elem * const & _elem = _nonconst_elem;
   const NumericVector<Number> *_current_sol;
   const QGauss * _qrule;
+
+  // const Foo * is not Foo *, so if we try to bind references like
+  // this C++ is allowed to create a temporary copy of _nonconst_sys
+  // and _nonconst_elem to bind to, which turns these into dangling
+  // references, and when we dereference them C++ is allowed to make
+  // demons fly out your nose.
+  // const System * const & _sys = _nonconst_sys;
+  // const Elem * const & _elem = _nonconst_elem;
+
+  // So we'll manually reseat like we do with the unique_ptr cases.
+  const System * _sys;
+  const Elem * _elem;
 
   // Things we expect individual tests to mutate
   std::unique_ptr<FEBase> _fe;
@@ -577,7 +589,7 @@ public:
     _nonconst_mesh->complete_preparation();
     _nonconst_es = std::make_unique<EquationSystems>(*_nonconst_mesh);
     _nonconst_sys = &(_nonconst_es->add_system<System> ("SimpleSystem"));
-    libmesh_assert(_sys == _nonconst_sys);
+    _sys = _nonconst_sys;
     _nonconst_sys->add_variable("u", order, family);
     _nonconst_es->init();
 
@@ -606,7 +618,7 @@ public:
 
     const auto & rng = _nonconst_mesh->active_local_element_ptr_range();
     _nonconst_elem = rng.begin() == rng.end() ? nullptr : *(rng.begin());
-    libmesh_assert(_elem == _nonconst_elem);
+    _elem = _nonconst_elem;
 
     _nonconst_sys->get_dof_map().dof_indices(this->_elem, _nonconst_dof_indices);
     _current_sol = _nonconst_sys->current_local_solution.get();
@@ -617,7 +629,6 @@ public:
     const FEType fe_type = var.type();
     _nonconst_qrule = std::make_unique<QGauss>(_dim, fe_type.default_quadrature_order());
     _qrule = _nonconst_qrule.get();
-
   }
 
   void setUpNewFE()
