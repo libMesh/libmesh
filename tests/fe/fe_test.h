@@ -280,7 +280,7 @@ protected:
   /// Name of the case, can be used in the test to switch cases
   std::string _case_name;
 
-  static constexpr Real
+  static const Real
     _value_tol = TOLERANCE * sqrt(TOLERANCE),
     // We see 6.5*tol*sqrt(tol) errors on cubic Hermites with the fe_cubic
     // hermite test function
