@@ -1248,6 +1248,30 @@ public:
       CPPUNIT_ASSERT_EQUAL(q_pos.size(), std::size_t(3));  // 6? bug?
     }
   }
+  void testNodalBasis()
+  {
+    LOG_UNIT_TEST;
+
+    if (!this->_elem)
+      return;
+
+    // Only the Lagrange basis is nodal
+    if (family != LAGRANGE || this->_elem->runtime_topology())
+      return;
+
+    const FEType fe_type = this->_sys->variable_type(0);
+    const unsigned int n_dofs = FEInterface::n_dofs(fe_type, this->_elem);
+    if (n_dofs != this->_elem->n_nodes())
+      return;
+
+    for (auto i : make_range(n_dofs))
+      for (auto n : this->_elem->node_index_range())
+        LIBMESH_ASSERT_FP_EQUAL
+          (i == n ? Real(1) : Real(0),
+           libmesh_real(FEInterface::shape(fe_type, this->_elem, i,
+                                           this->_elem->master_point(n))),
+           TOLERANCE*TOLERANCE);
+  }
 
 };
 
