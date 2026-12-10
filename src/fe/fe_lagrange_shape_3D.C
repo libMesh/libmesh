@@ -672,8 +672,8 @@ constexpr unsigned int hex64_lagrange_1d_node_i0[] = {
 2, 2, 3, 3, 2, 3, 3, 2, 1, 1, 1, 1, 3, 2, 2, 3,
 0, 0, 0, 0, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2};
 constexpr unsigned int hex64_lagrange_1d_node_i1[] = {
-0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 2, 3, 1, 1, 3, 2,
-0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 3, 1, 1, 3, 2,
+0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 2, 3, 1, 1, 2, 3,
+0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 3, 1, 1, 2, 3,
 2, 3, 3, 2, 0, 0, 0, 0, 2, 3, 3, 2, 1, 1, 1, 1,
 3, 2, 2, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3};
 constexpr unsigned int hex64_lagrange_1d_node_i2[] = {
@@ -5349,28 +5349,9 @@ Real fe_lagrange_3D_shape_second_deriv(const ElemType type,
             const Real eta  = p(1);
             const Real zeta = p(2);
 
-            // 1D cubic index (0: -1, 1: +1, 2: -1/3, 3: +1/3) of node i
-            // along each reference axis. Generated from the HEX64 reference
-            // node positions.
-            static const unsigned int i0[] = {
-              0, 1, 1, 0, 0, 1, 1, 0, 2, 3, 1, 1, 3, 2, 0, 0,
-              0, 0, 1, 1, 1, 1, 0, 0, 2, 3, 1, 1, 3, 2, 0, 0,
-              2, 2, 3, 3, 2, 3, 3, 2, 1, 1, 1, 1, 3, 2, 2, 3,
-              0, 0, 0, 0, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2
-            };
-            static const unsigned int i1[] = {
-              0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 2, 3, 1, 1, 3, 2,
-              0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 2, 3, 1, 1, 3, 2,
-              2, 3, 3, 2, 0, 0, 0, 0, 2, 3, 3, 2, 1, 1, 1, 1,
-              3, 2, 2, 3, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3
-            };
-            static const unsigned int i2[] = {
-              0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-              2, 3, 2, 3, 2, 3, 2, 3, 1, 1, 1, 1, 1, 1, 1, 1,
-              0, 0, 0, 0, 2, 2, 3, 3, 2, 2, 3, 3, 2, 2, 3, 3,
-              2, 2, 3, 3, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3
-            };
-
+            const unsigned int * i0 = hex64_lagrange_1d_node_i0;
+            const unsigned int * i1 = hex64_lagrange_1d_node_i1;
+            const unsigned int * i2 = hex64_lagrange_1d_node_i2;
             switch (j)
               {
                 // d^2()/dxi^2

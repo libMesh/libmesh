@@ -54,10 +54,10 @@ namespace {
 
   // Indices for HEX64
   // 1D EDGE4 node index per axis: 0:-1, 1:+1, 2:-1/3, 3:+1/3
-static const unsigned int HEX64_i0[] = {0,1,1,0,0,1,1,0,2,3,1,1,2,3,0,0, 0,0,1,1,1,1,0,0,2,3,1,1,2,3,0,0,
-                                  2,3,2,3,2,3,2,3,1,1,1,1,2,3,2,3, 0,0,0,0,2,3,2,3,2,3,2,3,2,3,2,3};
-static const unsigned int HEX64_i1[] = {0,0,1,1,0,0,1,1,0,0,2,3,1,1,2,3, 0,0,0,0,1,1,1,1,0,0,2,3,1,1,2,3,
-                                  2,2,3,3,0,0,0,0,2,3,2,3,1,1,1,1, 2,3,2,3,2,2,3,3,2,2,3,3,2,2,3,3};
+static const unsigned int HEX64_i0[] = {0,1,1,0,0,1,1,0,2,3,1,1,3,2,0,0, 0,0,1,1,1,1,0,0,2,3,1,1,3,2,0,0,
+                                  2,2,3,3,2,3,3,2,1,1,1,1,3,2,2,3, 0,0,0,0,2,3,3,2,2,3,3,2,2,3,3,2};
+static const unsigned int HEX64_i1[] = {0,0,1,1,0,0,1,1,0,0,2,3,1,1,3,2, 0,0,0,0,1,1,1,1,0,0,2,3,1,1,3,2,
+                                  2,3,3,2,0,0,0,0,2,3,3,2,1,1,1,1, 3,2,2,3,2,2,3,3,2,2,3,3,2,2,3,3};
 static const unsigned int HEX64_i2[] = {0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0, 2,3,2,3,2,3,2,3,1,1,1,1,1,1,1,1,
                                   0,0,0,0,2,2,3,3,2,2,3,3,2,2,3,3, 2,2,3,3,1,1,1,1,2,2,2,2,3,3,3,3};
 
@@ -1774,48 +1774,12 @@ Real FE<3,BERNSTEIN>::shape_deriv(const Elem * elem,
             // libmesh_error_msg("Invalid derivative index j = " << j);
             // }
 
-        case HEX64:
-          {
-            // HEX64 has exactly (3+1)^3 nodes, so third order is the only
-            // order it supports.
-            libmesh_assert_equal_to (totalorder, THIRD);
-            libmesh_assert_less (i, 64);
-            libmesh_assert_less (j, 3);
-
-            const Real xi   = p(0);
-            const Real eta  = p(1);
-            const Real zeta = p(2);
-
-            // 1D Bernstein mode index along each axis for node i
-            const unsigned int a = HEX64_i0[i];
-            const unsigned int b = HEX64_i1[i];
-            const unsigned int c = HEX64_i2[i];
-
-            switch (j)
-              {
-                // d()/dxi
-              case 0:
-                return (FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, a, 0, xi)*
-                        FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, b,    eta)*
-                        FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, c,    zeta));
-
-                // d()/deta
-              case 1:
-                return (FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, a,    xi)*
-                        FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, b, 0, eta)*
-                        FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, c,    zeta));
-
-                // d()/dzeta
-              case 2:
-                return (FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, a,    xi)*
-                        FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, b,    eta)*
-                        FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, c, 0, zeta));
-
-              default:
-                libmesh_error_msg("Invalid derivative index j = " << j);
-              }
-          }
-
+          case HEX64:
+            {
+              libmesh_assert_equal_to (totalorder, THIRD);
+              return fe_fdm_deriv(elem, order, i, j, p, add_p_level,
+                                  FE<3,BERNSTEIN>::shape);
+            }
           default:
             libmesh_error_msg("Invalid element type = " << Utility::enum_to_string(type));
           }

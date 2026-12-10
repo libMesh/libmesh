@@ -1324,7 +1324,7 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
 
           case HEX64:
             {
-              mesh.reserve_nodes( (3*nx+1)*(3*nx+1)*(3*nz+1) );
+              mesh.reserve_nodes( (3*nx+1)*(3*ny+1)*(3*nz+1) );
               break;
             }
 
@@ -1737,15 +1737,13 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
 
           case HEX64:
             {
+              // Grid-position (0 or 3 in each direction) of the 8 Hex8 corners.
               static const int c[8][3] =
                 {{0,0,0},{3,0,0},{3,3,0},{0,3,0},
                  {0,0,3},{3,0,3},{3,3,3},{0,3,3}};
-              static const int e[12][2] =
-                {{0,1},{1,2},{2,3},{3,0},{0,4},{1,5},
-                 {2,6},{3,7},{4,5},{5,6},{6,7},{7,4}};
-              static const int f[6][4] =
-                {{0,3,2,1},{0,1,5,4},{1,2,6,5},
-                 {2,3,7,6},{3,0,4,7},{4,5,6,7}};
+
+              // Local grid offsets of the four face nodes nearest each corner of a side,
+              // in (u,v) steps from the side's first corner.
               static const int uv[4][2] = {{1,1},{2,1},{2,2},{1,2}};
 
               // -1, 0, or +1 step from one corner coordinate to another
@@ -1775,11 +1773,12 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
                       for (unsigned int n=0; n<8; n++)
                         elem->set_node(n, N(c[n][0], c[n][1], c[n][2]));
 
-                      // Edge nodes 8-31
+                      // Edge nodes 8-31: edge ed goes from Hex8's edge_nodes_map[ed][0]
+                      // to [1], with the two interior nodes at 1/3 and 2/3 of the way.
                       for (unsigned int ed=0; ed<12; ed++)
                         {
-                          const int * a = c[e[ed][0]];
-                          const int * b = c[e[ed][1]];
+                          const int * a = c[Hex8::edge_nodes_map[ed][0]];
+                          const int * b = c[Hex8::edge_nodes_map[ed][1]];
                           for (int t=1; t<=2; t++)
                             elem->set_node(8 + 2*ed + static_cast<unsigned int>(t-1),
                                            N(a[0] + t*step(a[0],b[0]),
@@ -1787,12 +1786,13 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
                                              a[2] + t*step(a[2],b[2])));
                         }
 
-                      // Face nodes 32-55
+                      // Face nodes 32-55: face node q of side s sits next to the side's
+                      // q-th corner, with the side's corner order taken from Hex8.
                       for (unsigned int s=0; s<6; s++)
                         {
-                          const int * o  = c[f[s][0]];
-                          const int * pu = c[f[s][1]];
-                          const int * pv = c[f[s][3]];
+                          const int * o  = c[Hex8::side_nodes_map[s][0]];
+                          const int * pu = c[Hex8::side_nodes_map[s][1]];
+                          const int * pv = c[Hex8::side_nodes_map[s][3]];
                           for (unsigned int q=0; q<4; q++)
                             elem->set_node(32 + 4*s + q,
                                            N(o[0] + uv[q][0]*step(o[0],pu[0]) + uv[q][1]*step(o[0],pv[0]),
@@ -1800,7 +1800,7 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
                                              o[2] + uv[q][0]*step(o[2],pu[2]) + uv[q][1]*step(o[2],pv[2])));
                         }
 
-                      // Interior nodes 56-63
+                      // Interior nodes 56-63: node 56+v is the one nearest corner v.
                       for (int l=1; l<=2; l++)
                         for (unsigned int q=0; q<4; q++)
                           elem->set_node(56 + 4*static_cast<unsigned int>(l-1) + q,
@@ -1815,8 +1815,6 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
                     }
               break;
             } // end HEX64
-
-
 
           case PRISM15:
           case PRISM18:

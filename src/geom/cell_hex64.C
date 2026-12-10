@@ -121,47 +121,12 @@ Order Hex64::default_order() const
 }
 
 
-// TODO
 dof_id_type Hex64::key (const unsigned int s) const
 {
   libmesh_assert_less (s, this->n_sides());
-
-  // Think of a unit cube: (-1,1) x (-1,1) x (1,1)
-  switch (s)
-    {
-    case 0:  // the face at z=0
-
-      return
-        this->compute_key (this->node_id(20));
-
-    case 1:  // the face at y = 0
-
-      return
-        this->compute_key (this->node_id(21));
-
-    case 2:  // the face at x=1
-
-      return
-        this->compute_key (this->node_id(22));
-
-    case 3: // the face at y=1
-
-      return
-        this->compute_key (this->node_id(23));
-
-    case 4: // the face at x=0
-
-      return
-        this->compute_key (this->node_id(24));
-
-    case 5: // the face at z=1
-
-      return
-        this->compute_key (this->node_id(25));
-
-    default:
-      libmesh_error_msg("Invalid side " << s);
-    }
+  const unsigned int f = 32 + 4*s;
+  return this->compute_key(this->node_id(f),   this->node_id(f+1),
+                           this->node_id(f+2), this->node_id(f+3));
 }
 
 
