@@ -259,6 +259,12 @@ public:
   second_order_child_vertex (const unsigned int n) const override;
 
   /**
+   * \returns \p true if the element map is definitely affine (i.e. the same at
+   * every quadrature point) within numerical tolerances.
+   */
+  virtual bool has_affine_map() const override;
+
+  /**
    * Geometric constants for Hex64.
    */
   static const int num_nodes = 64;

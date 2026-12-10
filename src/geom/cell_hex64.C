@@ -218,123 +218,47 @@ void Hex64::connectivity(const unsigned int sc,
 
 
 
-//TODO
-unsigned int Hex64::n_second_order_adjacent_vertices (const unsigned int n) const
+unsigned int Hex64::n_second_order_adjacent_vertices (const unsigned int) const
 {
-  switch (n)
-    {
-    case 8:
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-    case 16:
-    case 17:
-    case 18:
-    case 19:
-      return 2;
-
-    case 20:
-    case 21:
-    case 22:
-    case 23:
-    case 24:
-    case 25:
-      return 4;
-
-    case 26:
-      return 8;
-
-    default:
-      libmesh_error_msg("Invalid node number n = " << n);
-    }
+  libmesh_not_implemented();
 }
 
 
-//TODO
-unsigned short int Hex64::second_order_adjacent_vertex (const unsigned int n,
-                                                        const unsigned int v) const
+unsigned short int Hex64::second_order_adjacent_vertex (const unsigned int,
+                                                        const unsigned int) const
 {
-  libmesh_assert_greater_equal (n, this->n_vertices());
-  libmesh_assert_less (n, this->n_nodes());
-
-  switch (n)
-    {
-      /*
-       * these are all nodes that are unique to Hex64,
-       * use our _remaining.... matrix
-       */
-    case 20:
-    case 21:
-    case 22:
-    case 23:
-    case 24:
-    case 25:
-      {
-        libmesh_assert_less (v, 4);
-        return _remaining_second_order_adjacent_vertices[n-20][v];
-      }
-
-      /*
-       * for the bubble node the return value is simply v.
-       * Why? -- the user asks for the v-th adjacent vertex,
-       * from \p n_second_order_adjacent_vertices() there
-       * are 8 adjacent vertices, and these happen to be
-       * 0..7
-       */
-    case 26:
-      {
-        libmesh_assert_less (v, 8);
-        return static_cast<unsigned short int>(v);
-      }
-
-      /*
-       * nodes 8..19:
-       * these are all nodes that are identical for
-       * Hex20 and Hex64.  Therefore use the
-       * matrix stored in cell_hex.C
-       */
-    default:
-      {
-        libmesh_assert_less (v, 2);
-        return _second_order_adjacent_vertices[n-this->n_vertices()][v];
-      }
-    }
+  libmesh_not_implemented();
+  return 0;
 }
 
+bool Hex64::has_affine_map() const
+{
 
-//TODO
-const unsigned short int Hex64::_remaining_second_order_adjacent_vertices[6][4] =
-  {
-    { 0,  1,  2,  3}, // vertices adjacent to node 20   face nodes
-    { 0,  1,  4,  5}, // vertices adjacent to node 21
-    { 1,  2,  5,  6}, // vertices adjacent to node 22
-    { 2,  3,  6,  7}, // vertices adjacent to node 23
-    { 0,  3,  4,  7}, // vertices adjacent to node 24
-    { 4,  5,  6,  7}, // vertices adjacent to node 25
-  };
+  // Every other node must sit at the affine image of its reference position
+  const Point ex = point(1) - point(0),
+              ey = point(3) - point(0),
+              ez = point(4) - point(0);
+  for (unsigned int n = 0; n != 64; ++n)
+    {
+      const Point r = master_point(n);
+      const Point expected = point(0) + ex * (r(0)+1)/2
+                                      + ey * (r(1)+1)/2
+                                      + ez * (r(2)+1)/2;
+      if (!point(n).relative_fuzzy_equals(expected, TOLERANCE))
+        return false;
+    }
+  return true;
+}
+
 
 
 
 std::pair<unsigned short int, unsigned short int>
-Hex64::second_order_child_vertex (const unsigned int n) const
+Hex64::second_order_child_vertex (const unsigned int) const
 {
-  libmesh_assert_greater_equal (n, this->n_vertices());
-  libmesh_assert_less (n, this->n_nodes());
-  /*
-   * the _second_order_vertex_child_* vectors are
-   * stored in cell_hex.C, since they are identical
-   * for Hex20 and Hex64 (for the first 12 higher-order nodes)
-   */
-  return std::pair<unsigned short int, unsigned short int>
-    (_second_order_vertex_child_number[n],
-     _second_order_vertex_child_index[n]);
+  libmesh_not_implemented();
 }
 
-//TODO
 void
 Hex64::permute(unsigned int perm_num)
 {
@@ -345,12 +269,12 @@ Hex64::permute(unsigned int perm_num)
     {
       swap4nodes(0,1,2,3);
       swap4nodes(4,5,6,7);
-      swap4nodes(8,10,12,14);
-      swap4nodes(9,11,13,15);
+      swap4nodes(8,10,12,15);
+      swap4nodes(9,11,13,14);
       swap4nodes(16,18,20,22);
       swap4nodes(17,19,21,23);
-      swap4nodes(24,26,28,30);
-      swap4nodes(25,27,29,31);
+      swap4nodes(24,26,28,31);
+      swap4nodes(25,27,29,30);
       swap4nodes(32,35,34,33);
       swap4nodes(36,40,44,48);
       swap4nodes(37,41,45,49);
@@ -372,8 +296,8 @@ Hex64::permute(unsigned int perm_num)
     swap4nodes(9,12,28,25);
     swap4nodes(10,20,27,19);
     swap4nodes(11,21,26,18);
-    swap4nodes(14,23,31,16);
-    swap4nodes(15,22,30,17);
+    swap4nodes(14,22,31,17);
+    swap4nodes(15,23,30,16);
     swap4nodes(32,45,55,39);
     swap4nodes(33,46,52,36);
     swap4nodes(34,47,53,37);
@@ -389,8 +313,8 @@ Hex64::permute(unsigned int perm_num)
     swap4nodes(3,7,6,2);
     swap4nodes(8,17,25,18);
     swap4nodes(9,16,24,19);
-    swap4nodes(10,15,31,26);
-    swap4nodes(11,14,30,27);
+    swap4nodes(10,14,30,26);
+    swap4nodes(11,15,31,27);
     swap4nodes(12,22,29,21);
     swap4nodes(13,23,28,20);
     swap4nodes(32,50,53,40);
@@ -410,8 +334,8 @@ Hex64::permute(unsigned int perm_num)
     swap4nodes(9,25,28,12);
     swap4nodes(10,19,27,20);
     swap4nodes(11,18,26,21);
-    swap4nodes(14,16,31,23);
-    swap4nodes(15,17,30,22);
+    swap4nodes(14,17,31,22);
+    swap4nodes(15,16,30,23);
     swap4nodes(32,39,55,45);
     swap4nodes(33,36,52,46);
     swap4nodes(34,37,53,47);
@@ -427,8 +351,8 @@ Hex64::permute(unsigned int perm_num)
     swap4nodes(2,6,7,3);
     swap4nodes(8,18,25,17);
     swap4nodes(9,19,24,16);
-    swap4nodes(10,26,31,15);
-    swap4nodes(11,27,30,14);
+    swap4nodes(10,26,30,14);
+    swap4nodes(11,27,31,15);
     swap4nodes(12,21,29,22);
     swap4nodes(13,20,28,23);
     swap4nodes(32,40,53,50);
@@ -493,16 +417,16 @@ Hex64::flip(BoundaryInfo * boundary_info)
 
   // edge nodes
   swap2nodes(8,9);
-  swap2nodes(10,15);
-  swap2nodes(11,14);
+  swap2nodes(10,14);
+  swap2nodes(11,15);
   swap2nodes(12,13);
   swap2nodes(16,18);
   swap2nodes(17,19);
   swap2nodes(20,22);
   swap2nodes(21,23);
   swap2nodes(24,25);
-  swap2nodes(26,31);
-  swap2nodes(27,30);
+  swap2nodes(26,30);
+  swap2nodes(27,31);
   swap2nodes(28,29);
 
   // face nodes
