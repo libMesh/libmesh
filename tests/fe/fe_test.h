@@ -280,15 +280,6 @@ protected:
   /// Name of the case, can be used in the test to switch cases
   std::string _case_name;
 
-  static const Real
-    _value_tol = TOLERANCE * sqrt(TOLERANCE),
-    // We see 6.5*tol*sqrt(tol) errors on cubic Hermites with the fe_cubic
-    // hermite test function
-    // On Tri7 we see 10*tol*sqrt(tol) errors, even!
-    // On Tet14 Monomial gives us at least 13*tol*sqrt(tol) in some cases
-    _grad_tol = 15 * TOLERANCE * sqrt(TOLERANCE),
-    _hess_tol = sqrt(TOLERANCE); // FIXME: we see some ~1e-5 errors?!?
-
   // Things we should be able to build once and then reuse without
   // modification.  Tests should never refer to anything with
   // "nonconst" in the name.
@@ -322,9 +313,10 @@ protected:
   // Things we expect individual tests to mutate
   std::unique_ptr<FEBase> _fe;
 
-  // Things we can't make static const without moving Elem arrays to
-  // .h files
+  // Things we can't make static const easily (e.g. without moving Elem arrays to
+  // .h files or requiring C++26)
   unsigned int _dim, _nx, _ny, _nz;
+  Real _value_tol, _grad_tol, _hess_tol;
 
   // Reference vertices have coordinates of 0 and +/-1, so with a power of two offset the
   // barycentric coordinates of each point, and their sums and differences, are computed
@@ -407,11 +399,6 @@ public:
     _nonconst_mesh = std::make_unique<Mesh>(*TestCommWorld);
 
     _mesh = _nonconst_mesh.get();
-
-    _dim = Elem::type_to_dim_map[elem_type];
-    _nx = 10; // magic number, "enough" testing
-    _ny = (_dim > 1) ? _nx : 1;
-    _nz = (_dim > 2) ? _nx : 1;
 
     const unsigned int build_ny = (_dim > 1) * build_nx,
                        build_nz = (_dim > 2) * build_nx;
@@ -640,6 +627,21 @@ public:
 
   void setUp()
   {
+    // Reinitialize the cheap stuff on every setup
+    _value_tol = TOLERANCE * sqrt(TOLERANCE),
+    // We see 6.5*tol*sqrt(tol) errors on cubic Hermites with the fe_cubic
+    // hermite test function
+    // On Tri7 we see 10*tol*sqrt(tol) errors, even!
+    // On Tet14 Monomial gives us at least 13*tol*sqrt(tol) in some cases
+    _grad_tol = 15 * TOLERANCE * sqrt(TOLERANCE),
+    _hess_tol = sqrt(TOLERANCE); // FIXME: we see some ~1e-5 errors?!?
+                                 //
+    _dim = Elem::type_to_dim_map[elem_type];
+    _nx = 10; // magic number, "enough" testing
+    _ny = (_dim > 1) ? _nx : 1;
+    _nz = (_dim > 2) ? _nx : 1;
+
+    // Mesh projections aren't cheap if we're doing them a zillion times
     if (!_nonconst_mesh.get())
       setUpSystem();
 
