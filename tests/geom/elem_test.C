@@ -1297,6 +1297,8 @@ public:
           // Accomodate for mid-element node of C0 polyhedron
           else if (elem->type() == C0POLYHEDRON && nd == elem->n_vertices())
             CPPUNIT_ASSERT(elem->is_internal(nd));
+          else if (elem->type() == HEX64 && nd >= 56)
+            CPPUNIT_ASSERT(elem->is_internal(nd));
           else
             CPPUNIT_ASSERT(!elem->is_internal(nd));
         }
