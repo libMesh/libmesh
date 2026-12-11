@@ -290,6 +290,7 @@ libmesh_SOURCES =  \
         src/numerics/petsc_vector.C \
         src/numerics/preconditioner.C \
         src/numerics/reduced_sparse_matrix.C \
+        src/numerics/reduced_vector.C \
         src/numerics/shell_matrix.C \
         src/numerics/sparse_matrix.C \
         src/numerics/sparse_shell_matrix.C \

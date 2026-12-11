@@ -24,6 +24,7 @@
 #include "libmesh/dof_map.h"
 #include "libmesh/implicit_system.h"
 #include "libmesh/petsc_vector.h"
+#include "libmesh/reduced_vector.h"
 
 namespace libMesh
 {
@@ -36,14 +37,6 @@ PetscConstraintEliminationReduction<T>::PetscConstraintEliminationReduction(
     ImplicitSystem & sys)
   : PetscSolveReduction<T>(sys), _dof_map(sys.get_dof_map().get_constraint_elimination())
 {
-  const auto & retained = _dof_map.local_retained_dofs();
-  std::vector<PetscInt> indices(retained.begin(), retained.end());
-  LibmeshPetscCall2(sys.comm(),
-                    ISCreateGeneral(sys.comm().get(),
-                                    cast_int<PetscInt>(indices.size()),
-                                    indices.data(),
-                                    PETSC_COPY_VALUES,
-                                    _retained_is.get()));
 }
 
 template <typename T>
@@ -105,13 +98,9 @@ void PetscConstraintEliminationReduction<T>::prolong_into(Vec y,
                                                           NumericVector<T> & x,
                                                           const bool step) const
 {
-  auto & petsc_x = cast_ref<PetscVector<T> &>(x);
-  libmesh_assert_equal_to(petsc_x.type(), PARALLEL);
-
-  // The constrained entries of x are overwritten below, so their prior values do not matter
-  LibmeshPetscCall2(this->_sys.comm(), VecISCopy(petsc_x.vec(), _retained_is, SCATTER_FORWARD, y));
-  x.close();
-  this->_sys.get_dof_map().enforce_constraints_exactly(this->_sys, &x, /*homogeneous=*/step);
+  libmesh_assert_equal_to(x.type(), PARALLEL);
+  const ReducedVector<T> reduced_y(y, this->_sys.comm(), _dof_map);
+  _dof_map.prolong(reduced_y, x, /*homogeneous=*/step);
 }
 
 template <typename T>
@@ -140,9 +129,8 @@ std::unique_ptr<NumericVector<T>> PetscConstraintEliminationReduction<T>::prolon
 template <typename T>
 void PetscConstraintEliminationReduction<T>::inject(const NumericVector<T> & x, Vec y) const
 {
-  const auto & petsc_x = cast_ref<const PetscVector<T> &>(x);
-  LibmeshPetscCall2(this->_sys.comm(),
-                    VecISCopy(petsc_x.vec(), _retained_is, SCATTER_REVERSE, y));
+  ReducedVector<T> reduced_y(y, this->_sys.comm(), _dof_map);
+  _dof_map.restrict_vector(x, reduced_y);
 }
 
 template <typename T>

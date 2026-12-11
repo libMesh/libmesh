@@ -56,6 +56,12 @@ public:
 
   virtual bool accepts_scalar_dof(dof_id_type scalar_dof) const override;
 
+  /**
+   * Sets the full vector \p x to \f$ C y + h \f$, or to \f$ C y \f$ if \p homogeneous is true. \p y
+   * is a closed vector on this space
+   */
+  void prolong(const NumericVector<Number> & y, NumericVector<Number> & x, bool homogeneous) const;
+
 private:
   bool is_unconstrained(dof_id_type dof) const;
 };

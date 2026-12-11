@@ -68,9 +68,6 @@ private:
 
   const ConstraintEliminationDofMap & _dof_map;
 
-  /// Entry \p i is the full index of the \p i-th local entry of \f$ y \f$
-  WrappedPetsc<IS> _retained_is;
-
   /// The storage of \p _snes_solution and \p _snes_residual
   WrappedPetsc<Vec> _y, _r;
 };

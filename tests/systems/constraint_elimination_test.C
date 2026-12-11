@@ -16,9 +16,11 @@
 #include <libmesh/nonlinear_solver.h>
 #include <libmesh/numeric_vector.h>
 #include <libmesh/periodic_boundary.h>
+#include <libmesh/point_locator_base.h>
 #include <libmesh/petsc_matrix.h>
 #include <libmesh/quadrature_gauss.h>
 #include <libmesh/reduced_sparse_matrix.h>
+#include <libmesh/reduced_vector.h>
 #include <libmesh/static_condensation.h>
 #include <libmesh/static_condensation_dof_map.h>
 
@@ -286,6 +288,56 @@ void assemble_operator(const System & sys, SparseMatrix<Number> & mat)
     }
   mat.close();
 }
+
+/**
+ * Refines the active element of the unit-square test meshes that contains the point (0.375,
+ * 0.375). That element touches no boundary, so its hanging nodes are constrained only by
+ * refinement, away from the Dirichlet boundary and the periodic seam
+ */
+void refine_interior_element(MeshBase & mesh)
+{
+  // Building the locator is collective. A rank that does not hold the element gets null
+  auto locator = mesh.sub_point_locator();
+  locator->enable_out_of_mesh_mode();
+  if (const Elem * elem = (*locator)(Point(0.375, 0.375)))
+    mesh.elem_ref(elem->id()).set_refinement_flag(Elem::REFINE);
+  MeshRefinement(mesh).refine_elements();
+}
+
+/**
+ * Adds the constrained load vector of f = 1 + x on the first variable of \p sys to \p vec,
+ * inserting with full dof indices
+ */
+void assemble_load(const System & sys, NumericVector<Number> & vec)
+{
+  const DofMap & dof_map = sys.get_dof_map();
+  const FEType fe_type = dof_map.variable_type(0);
+
+  std::unique_ptr<FEBase> fe(FEBase::build(2, fe_type));
+  QGauss qrule(2, fe_type.default_quadrature_order());
+  fe->attach_quadrature_rule(&qrule);
+  const auto & JxW = fe->get_JxW();
+  const auto & phi = fe->get_phi();
+  const auto & xyz = fe->get_xyz();
+
+  std::vector<dof_id_type> dof_indices;
+  DenseVector<Number> Fe;
+
+  for (const Elem * elem : sys.get_mesh().active_local_element_ptr_range())
+    {
+      dof_map.dof_indices(elem, dof_indices);
+      fe->reinit(elem);
+      Fe.resize(dof_indices.size());
+      for (const auto qp : index_range(JxW))
+        for (const auto i : index_range(dof_indices))
+          Fe(i) += JxW[qp] * phi[i][qp] * (1 + xyz[qp](0));
+
+      // The vector becomes C^T F on unconstrained rows
+      dof_map.constrain_element_vector(Fe, dof_indices, false);
+      vec.add_vector(Fe, dof_indices);
+    }
+  vec.close();
+}
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -294,6 +346,7 @@ public:
   LIBMESH_CPPUNIT_TEST_SUITE(ConstraintEliminationTest);
 
   CPPUNIT_TEST(testReducedOperator);
+  CPPUNIT_TEST(testReducedVector);
   CPPUNIT_TEST(testReducedSolve);
   CPPUNIT_TEST(testCrossVariableConstraintDofs);
   CPPUNIT_TEST(testReducedBounds);
@@ -344,9 +397,7 @@ private:
     mesh.allow_remote_element_removal(true);
     mesh.delete_remote_elements();
 
-    if (Elem * elem = mesh.query_elem_ptr(5); elem && elem->active())
-      elem->set_refinement_flag(Elem::REFINE);
-    MeshRefinement(mesh).refine_elements();
+    refine_interior_element(mesh);
 
     es.init();
 
@@ -378,6 +429,102 @@ private:
 
     // The reduced operator has no other entries
     LIBMESH_ASSERT_FP_EQUAL(expected->l1_norm(), reduced.l1_norm(), TOLERANCE * TOLERANCE);
+  }
+
+  /**
+   * A \p ReducedVector assembled with full indices must equal the unconstrained entries of the
+   * full constrained vector, read with reduced indices. Restriction and prolongation must invert
+   * each other on vectors that satisfy the constraints
+   */
+  void testReducedVector()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    // A distributed mesh keeps periodic neighbors only if it knows the periodic boundaries before
+    // it deletes remote elements
+    mesh.allow_remote_element_removal(false);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD9);
+
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<LinearImplicitSystem>("sys");
+    sys.create_constraint_elimination();
+    const auto u = sys.add_variable("u", SECOND, LAGRANGE);
+    PeriodicBoundary periodic(RealVectorValue(0., 1.));
+    periodic.myboundary = 0;
+    periodic.pairedboundary = 2;
+    sys.get_dof_map().add_periodic_boundary(periodic);
+    sys.get_dof_map().add_dirichlet_boundary(
+        DirichletBoundary({3}, {u}, ConstFunction<Number>(2.)));
+
+    mesh.allow_remote_element_removal(true);
+    mesh.delete_remote_elements();
+
+    refine_interior_element(mesh);
+
+    es.init();
+
+    const DofMap & dof_map = sys.get_dof_map();
+    const auto & reduced_map = dof_map.get_constraint_elimination();
+    const auto & retained = reduced_map.local_retained_dofs();
+    CPPUNIT_ASSERT(dof_map.n_constrained_dofs() > 0);
+
+    // Insertion with full indices drops the constrained rows
+    auto full = NumericVector<Number>::build(sys.comm());
+    full->init(dof_map.n_dofs(), dof_map.n_local_dofs(), false, PARALLEL);
+    ReducedVector<Number> reduced(sys.comm(), reduced_map, PARALLEL);
+    reduced_map.init_vector(reduced);
+    CPPUNIT_ASSERT_EQUAL(numeric_index_type(reduced_map.n_dofs()), reduced.size());
+    CPPUNIT_ASSERT_EQUAL(numeric_index_type(reduced_map.first_dof()), reduced.first_local_index());
+    assemble_load(sys, *full);
+    assemble_load(sys, reduced);
+    Real retained_l1 = 0;
+    for (const auto i : index_range(retained))
+      {
+        LIBMESH_ASSERT_NUMBERS_EQUAL(
+            (*full)(retained[i]), reduced(reduced_map.first_dof() + i), TOLERANCE * TOLERANCE);
+        retained_l1 += std::abs((*full)(retained[i]));
+      }
+    sys.comm().sum(retained_l1);
+    LIBMESH_ASSERT_FP_EQUAL(retained_l1, reduced.l1_norm(), TOLERANCE * TOLERANCE);
+
+    // Clones stay on the reduced space
+    const auto clone = reduced.clone();
+    CPPUNIT_ASSERT(dynamic_cast<ReducedVector<Number> *>(clone.get()));
+    LIBMESH_ASSERT_FP_EQUAL(reduced.l1_norm(), clone->l1_norm(), TOLERANCE * TOLERANCE);
+    CPPUNIT_ASSERT(dynamic_cast<ReducedVector<Number> *>(reduced.zero_clone().get()));
+
+    // y has entries 1 + full index, and x = C y + h satisfies the constraints
+    ReducedVector<Number> y(sys.comm(), reduced_map, PARALLEL);
+    reduced_map.init_vector(y);
+    for (const auto dof : retained)
+      y.set(dof, 1. + dof);
+    y.close();
+    auto x = full->zero_clone();
+    reduced_map.prolong(y, *x, /*homogeneous=*/false);
+    for (const auto dof : retained)
+      LIBMESH_ASSERT_NUMBERS_EQUAL((*x)(dof), 1. + dof, TOLERANCE * TOLERANCE);
+    auto x_ghosted = NumericVector<Number>::build(sys.comm());
+    x_ghosted->init(
+        dof_map.n_dofs(), dof_map.n_local_dofs(), dof_map.get_send_list(), false, GHOSTED);
+    x->localize(*x_ghosted, dof_map.get_send_list());
+    Real constraint_error = dof_map.max_constraint_error(sys, x_ghosted.get()).first;
+    sys.comm().max(constraint_error);
+    LIBMESH_ASSERT_FP_EQUAL(0., constraint_error, TOLERANCE * TOLERANCE);
+
+    // Restriction inverts prolongation
+    ReducedVector<Number> ry(sys.comm(), reduced_map, GHOSTED);
+    reduced_map.init_vector(ry);
+    reduced_map.restrict_vector(*x, ry);
+    ry -= y;
+    LIBMESH_ASSERT_FP_EQUAL(0., ry.linfty_norm(), TOLERANCE * TOLERANCE);
+
+    // Prolongation of the retained entries leaves the other entries unchanged
+    *x = 7.;
+    reduced_map.prolong_retained(y, *x);
+    for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+      LIBMESH_ASSERT_NUMBERS_EQUAL(
+          (*x)(i), dof_map.is_constrained_dof(i) ? Number(7.) : Number(1. + i), TOLERANCE * TOLERANCE);
   }
 
   /**
@@ -417,9 +564,7 @@ private:
     mesh.allow_remote_element_removal(true);
     mesh.delete_remote_elements();
 
-    if (Elem * elem = mesh.query_elem_ptr(5); elem && elem->active())
-      elem->set_refinement_flag(Elem::REFINE);
-    MeshRefinement(mesh).refine_elements();
+    refine_interior_element(mesh);
 
     es.init();
 
@@ -549,9 +694,7 @@ private:
     mesh.allow_remote_element_removal(true);
     mesh.delete_remote_elements();
 
-    if (Elem * elem = mesh.query_elem_ptr(5); elem && elem->active())
-      elem->set_refinement_flag(Elem::REFINE);
-    MeshRefinement(mesh).refine_elements();
+    refine_interior_element(mesh);
     es.init();
 
     CPPUNIT_ASSERT(sys.get_dof_map().n_constrained_dofs() > 0);
@@ -603,7 +746,7 @@ private:
     NonlinearDiffusion assembly;
     for (auto * sys : {&plain_sys, &condensed_sys})
       {
-        // Third order hierarchic shape functions have interior dofs to condense
+        // Third order hierarchic shape functions have several interior dofs to condense
         const auto u = sys->add_variable("u", THIRD, HIERARCHIC);
         PeriodicBoundary periodic(RealVectorValue(0., 1.));
         periodic.myboundary = 0;
@@ -618,9 +761,7 @@ private:
     mesh.allow_remote_element_removal(true);
     mesh.delete_remote_elements();
 
-    if (Elem * elem = mesh.query_elem_ptr(5); elem && elem->active())
-      elem->set_refinement_flag(Elem::REFINE);
-    MeshRefinement(mesh).refine_elements();
+    refine_interior_element(mesh);
     es.init();
 
     // The condensed problem is solved exactly, so the outer Krylov solve needs one iteration. The

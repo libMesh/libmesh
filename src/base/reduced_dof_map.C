@@ -23,13 +23,33 @@
 #include "libmesh/int_range.h"
 #include "libmesh/mesh_base.h"
 #include "libmesh/system.h"
+#include "libmesh/numeric_vector.h"
+#include "libmesh/sparse_matrix.h"
 #include "timpi/parallel_sync.h"
+
+#ifdef LIBMESH_HAVE_PETSC
+#include "libmesh/petsc_solver_exception.h"
+#include "libmesh/reduced_sparse_matrix.h"
+#include "libmesh/reduced_vector.h"
+#include "libmesh/wrapped_petsc.h"
+#endif
 
 #include <algorithm>
 #include <set>
 
 namespace libMesh
 {
+#ifdef LIBMESH_HAVE_PETSC
+struct ReducedDofMap::RetainedParentIS
+{
+  WrappedPetsc<IS> is;
+};
+#else
+struct ReducedDofMap::RetainedParentIS
+{
+};
+#endif
+
 ReducedDofMap::ReducedDofMap(MeshBase & mesh,
                              System & system,
                              const DofMap & dof_map,
@@ -311,6 +331,19 @@ void ReducedDofMap::reinit()
   _local_retained_parent_dofs.resize(_local_retained_dofs.size());
   for (const auto i : index_range(_local_retained_dofs))
     _local_retained_parent_dofs[i] = this->parent_dof(_local_retained_dofs[i]);
+#ifdef LIBMESH_HAVE_PETSC
+  {
+    const std::vector<PetscInt> parent_dofs(_local_retained_parent_dofs.begin(),
+                                            _local_retained_parent_dofs.end());
+    _retained_parent_is = std::make_unique<RetainedParentIS>();
+    LibmeshPetscCall2(this->comm(),
+                      ISCreateGeneral(this->comm().get(),
+                                      cast_int<PetscInt>(parent_dofs.size()),
+                                      parent_dofs.data(),
+                                      PETSC_COPY_VALUES,
+                                      _retained_parent_is->is.get()));
+  }
+#endif
   for (const auto & [full_dof, reduced] : _nonlocal_full_to_reduced)
     {
       libmesh_ignore(full_dof);
@@ -460,6 +493,7 @@ void ReducedDofMap::clear()
   DofMapBase::clear();
   _local_retained_dofs.clear();
   _local_retained_parent_dofs.clear();
+  _retained_parent_is.reset();
   _send_list.clear();
   _local_full_to_reduced.clear();
   _nonlocal_full_to_reduced.clear();
@@ -473,4 +507,120 @@ void ReducedDofMap::clear()
   _reduced_noz.clear();
   _initialized = false;
 }
+
+void ReducedDofMap::assert_layouts_match(const NumericVector<Number> & vec,
+                                         const NumericVector<Number> & parent) const
+{
+  libmesh_assert(reduced_map_of(vec) == this);
+  const DofMapBase & parent_map = this->parent();
+  libmesh_assert_equal_to(parent.size(), parent_map.n_dofs());
+  libmesh_assert_equal_to(parent.first_local_index(), parent_map.first_dof());
+  libmesh_assert_equal_to(parent.local_size(), parent_map.n_local_dofs());
+  libmesh_assert_equal_to(vec.first_local_index(), this->first_dof());
+  libmesh_assert_equal_to(vec.local_size(), this->n_local_dofs());
+  libmesh_ignore(vec, parent, parent_map);
+}
+
+#ifdef LIBMESH_HAVE_PETSC
+std::unique_ptr<NumericVector<Number>> ReducedDofMap::build_vector(const ParallelType type) const
+{
+  return std::make_unique<ReducedVector<Number>>(this->comm(), *this, type);
+}
+
+void ReducedDofMap::init_vector(NumericVector<Number> & vec) const
+{
+  libmesh_assert(_initialized);
+  libmesh_assert(reduced_map_of(vec) == this);
+  const ParallelType type = vec.type();
+  if (type == GHOSTED)
+    vec.init(this->n_dofs(), this->n_local_dofs(), _send_list, false, GHOSTED);
+  else
+    vec.init(this->n_dofs(), this->n_local_dofs(), false, type);
+}
+
+void ReducedDofMap::restrict_vector(const NumericVector<Number> & parent,
+                                    NumericVector<Number> & vec) const
+{
+  parallel_object_only();
+  libmesh_assert(parent.closed());
+  this->assert_layouts_match(vec, parent);
+
+  // Closing first restores any array vec has checked out and applies pending insertions that
+  // might otherwise later overwrite the VecISCopy()
+  vec.close();
+  LibmeshPetscCall2(this->comm(),
+                    VecISCopy(cast_ref<const PetscVector<Number> &>(parent).vec(),
+                              _retained_parent_is->is,
+                              SCATTER_REVERSE,
+                              cast_ref<PetscVector<Number> &>(vec).vec()));
+  // Potentially update ghost entries
+  vec.close();
+}
+
+void ReducedDofMap::prolong_retained(const NumericVector<Number> & vec,
+                                     NumericVector<Number> & parent) const
+{
+  parallel_object_only();
+  libmesh_assert(vec.closed());
+  this->assert_layouts_match(vec, parent);
+
+  // Closing first restores any array the parent has checked out and applies pending insertions
+  // that might otherwise later overwrite the VecISCopy()
+  parent.close();
+  LibmeshPetscCall2(this->comm(),
+                    VecISCopy(cast_ref<PetscVector<Number> &>(parent).vec(),
+                              _retained_parent_is->is,
+                              SCATTER_FORWARD,
+                              cast_ref<const PetscVector<Number> &>(vec).vec()));
+  // Potentially update ghost entries
+  parent.close();
+}
+
+const ReducedDofMap * ReducedDofMap::reduced_map_of(const NumericVector<Number> & vec)
+{
+  const auto * const reduced = dynamic_cast<const ReducedVector<Number> *>(&vec);
+  return reduced ? &reduced->reduced_dof_map() : nullptr;
+}
+
+std::unique_ptr<SparseMatrix<Number>> ReducedDofMap::build_matrix() const
+{
+  return std::make_unique<ReducedSparseMatrix<Number>>(this->comm(), *this);
+}
+#else
+std::unique_ptr<NumericVector<Number>> ReducedDofMap::build_vector(ParallelType) const
+{
+  libmesh_not_implemented_msg(
+      "Vectors and matrices on a reduced degree of freedom space currently require PETSc");
+}
+
+void ReducedDofMap::init_vector(NumericVector<Number> &) const
+{
+  libmesh_not_implemented_msg(
+      "Vectors and matrices on a reduced degree of freedom space currently require PETSc");
+}
+
+void ReducedDofMap::restrict_vector(const NumericVector<Number> &, NumericVector<Number> &) const
+{
+  libmesh_not_implemented_msg(
+      "Vectors and matrices on a reduced degree of freedom space currently require PETSc");
+}
+
+void ReducedDofMap::prolong_retained(const NumericVector<Number> &, NumericVector<Number> &) const
+{
+  libmesh_not_implemented_msg(
+      "Vectors and matrices on a reduced degree of freedom space currently require PETSc");
+}
+
+const ReducedDofMap * ReducedDofMap::reduced_map_of(const NumericVector<Number> &)
+{
+  // Vectors on a reduced space require PETSc
+  return nullptr;
+}
+
+std::unique_ptr<SparseMatrix<Number>> ReducedDofMap::build_matrix() const
+{
+  libmesh_not_implemented_msg(
+      "Vectors and matrices on a reduced degree of freedom space currently require PETSc");
+}
+#endif
 }
