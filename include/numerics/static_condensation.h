@@ -172,7 +172,9 @@ public:
   const SparseMatrix<Number> & get_condensed_mat() const;
 
   /**
-   * Set the current element. This enables fast lookups of local indices from global indices
+   * Set the current element. This enables fast lookups of local indices from global indices.
+   * Threaded callers must hold one lock from this call through the last \p add or \p add_matrix
+   * call for the element.
    */
   void set_current_elem(const Elem & elem);
 
