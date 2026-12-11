@@ -37,6 +37,7 @@
 #include "libmesh/static_condensation.h"
 #include "libmesh/static_condensation_preconditioner.h"
 #include "libmesh/nonlinear_solver.h"
+#include "libmesh/diff_solver.h"
 #include "libmesh/constraint_elimination_dof_map.h"
 
 namespace libMesh
@@ -1397,4 +1398,6 @@ template void
 ImplicitSystem::setup_static_condensation_preconditioner(LinearSolver<Number> & solver) const;
 template void
 ImplicitSystem::setup_static_condensation_preconditioner(NonlinearSolver<Number> & solver) const;
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(DiffSolver & solver) const;
 } // namespace libMesh

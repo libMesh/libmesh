@@ -30,6 +30,8 @@
 #include "libmesh/petsc_dm_wrapper.h"
 #include "libmesh/wrapped_petsc.h"
 
+#include <memory>
+
 // PETSc includes
 #ifdef I
 # define LIBMESH_SAW_I
@@ -41,6 +43,8 @@
 
 namespace libMesh
 {
+template <typename T>
+class PetscSolveReduction;
 
 /**
  * This class defines a solver which uses a PETSc SNES
@@ -93,6 +97,18 @@ public:
    */
   virtual unsigned int solve () override;
 
+  /**
+   * Sets the (usually PETSc shell) \p preconditioner as the preconditioner of the SNES linear solves
+   */
+  virtual void attach_preconditioner(Preconditioner<Number> * preconditioner) override;
+
+  /**
+   * \returns The map between the vector SNES solves for and the system solution when the system
+   * eliminates its constrained degrees of freedom, or \p nullptr when SNES solves for the system
+   * solution itself
+   */
+  PetscSolveReduction<Number> * reduction() { return _reduction.get(); }
+
 protected:
 
   /**
@@ -108,6 +124,12 @@ protected:
   PetscDMWrapper _dm_wrapper;
 #endif
 #endif
+
+  /// See \p reduction()
+  std::unique_ptr<PetscSolveReduction<Number>> _reduction;
+
+  /// The user preconditioner of the SNES linear solves, if any
+  Preconditioner<Number> * _preconditioner = nullptr;
 
 private:
 

@@ -256,12 +256,19 @@ void NewtonSolver::init()
 {
   Parent::init();
 
-  if (libMesh::on_command_line("--solver-system-names"))
+  if (_system.prefix_with_name())
     _linear_solver->init((_system.name()+"_").c_str());
   else
     _linear_solver->init();
 
   _linear_solver->init_systems(_system);
+}
+
+
+
+void NewtonSolver::attach_preconditioner(Preconditioner<Number> * preconditioner)
+{
+  _linear_solver->attach_preconditioner(preconditioner);
 }
 
 
@@ -283,6 +290,11 @@ unsigned int NewtonSolver::solve()
 
   // Reset any prior solve result
   _solve_result = INVALID_SOLVE_RESULT;
+
+  // A step solved on the unconstrained degrees of freedom gets its constrained entries from exact
+  // enforcement
+  libmesh_error_msg_if(_system.has_constraint_elimination() && !this->_exact_constraint_enforcement,
+                       "Constraint elimination requires exact constraint enforcement");
 
   NumericVector<Number> & newton_iterate = *(_system.solution);
 
@@ -400,11 +412,15 @@ unsigned int NewtonSolver::solve()
         libMesh::out << "Linear solve starting, tolerance "
                      << current_linear_tolerance << std::endl;
 
-      // Solve the linear system.
+      // Solve the linear system. A Newton step is a difference of solutions, so it satisfies the
+      // homogeneous constraints
       const std::pair<unsigned int, Real> rval =
-        _linear_solver->solve (matrix, _system.request_matrix("Preconditioner"),
-                               linear_solution, rhs, current_linear_tolerance,
-                               max_linear_iterations);
+        _system.solve_linear_system(*_linear_solver, linear_solution, rhs,
+                                    ImplicitSystem::LinearOperator::PRIMAL,
+                                    ImplicitSystem::SolutionConstraints::HOMOGENEOUS,
+                                    /*enforce_exactly=*/this->_exact_constraint_enforcement,
+                                    _system.request_matrix("Preconditioner"),
+                                    current_linear_tolerance, max_linear_iterations);
 
       if (track_linear_convergence)
         {
@@ -424,12 +440,6 @@ unsigned int NewtonSolver::solve()
 
       // We may need to localize a parallel solution
       _system.update ();
-      // The linear solver may not have fit our constraints exactly
-#ifdef LIBMESH_ENABLE_CONSTRAINTS
-      if (this->_exact_constraint_enforcement)
-        _system.get_dof_map().enforce_constraints_exactly
-          (_system, &linear_solution, /* homogeneous = */ true);
-#endif
 
       const unsigned int linear_steps = rval.first;
       libmesh_assert_less_equal (linear_steps, max_linear_iterations);

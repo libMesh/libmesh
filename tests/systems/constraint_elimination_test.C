@@ -16,12 +16,14 @@
 #include <libmesh/mesh_generation.h>
 #include <libmesh/mesh_refinement.h>
 #include <libmesh/newmark_system.h>
+#include <libmesh/newton_solver.h>
 #include <libmesh/nonlinear_implicit_system.h>
 #include <libmesh/nonlinear_solver.h>
 #include <libmesh/numeric_vector.h>
 #include <libmesh/parameter_vector.h>
 #include <libmesh/periodic_boundary.h>
 #include <libmesh/point_locator_base.h>
+#include <libmesh/petsc_diff_solver.h>
 #include <libmesh/petsc_matrix.h>
 #include <libmesh/qoi_set.h>
 #include <libmesh/quadrature_gauss.h>
@@ -499,12 +501,14 @@ public:
   CPPUNIT_TEST(testUnsupportedOperations);
 #endif
   CPPUNIT_TEST(testReducedLinearSolve);
+  CPPUNIT_TEST(testReducedDiffSolve);
   CPPUNIT_TEST(testReducedSolve);
   CPPUNIT_TEST(testCrossVariableConstraintDofs);
   CPPUNIT_TEST(testReducedBounds);
   CPPUNIT_TEST(testReducedNullSpace);
 #ifdef LIBMESH_HAVE_EIGEN
   CPPUNIT_TEST(testCondensedReducedSolve);
+  CPPUNIT_TEST(testCondensedReducedDiffSolve);
 #ifdef LIBMESH_ENABLE_EXCEPTIONS
   CPPUNIT_TEST(testCondensedConstrainingDof);
 #endif
@@ -957,6 +961,119 @@ private:
                                      reduced_sys.get_adjoint_solution(0)(i),
                                      std::sqrt(TOLERANCE) * TOLERANCE);
       }
+  }
+
+  /**
+   * Solves a steady FEMSystem problem on a constrained mesh with each DiffSolver, with and without
+   * eliminating the constrained degrees of freedom. Every solve must give the same solution,
+   * including a nonzero Dirichlet value
+   */
+  void testReducedDiffSolve() { LOG_UNIT_TEST; this->reduced_diff_solve(/*condense=*/false); }
+
+#ifdef LIBMESH_HAVE_EIGEN
+  /**
+   * As \p testReducedDiffSolve(), with static condensation nested in the eliminated solves
+   */
+  void testCondensedReducedDiffSolve()
+  {
+    LOG_UNIT_TEST;
+
+#if !defined(LIBMESH_PETSC_HAVE_MUMPS) && !defined(LIBMESH_PETSC_HAVE_SUPERLU_DIST)
+    // The solves use LU, which needs a parallel direct solver when the matrices are distributed
+    if (TestCommWorld->size() > 1)
+      return;
+#endif
+
+    this->reduced_diff_solve(/*condense=*/true);
+  }
+#endif
+
+  /**
+   * See \p testReducedDiffSolve(). With \p condense, the eliminated solves also condense the
+   * element interior degrees of freedom
+   */
+  void reduced_diff_solve(const bool condense)
+  {
+    Mesh mesh(*TestCommWorld);
+    // A distributed mesh keeps periodic neighbors only if it knows the periodic boundaries before
+    // it deletes remote elements
+    mesh.allow_remote_element_removal(false);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD9);
+
+    EquationSystems es(mesh);
+    auto & full_sys = es.add_system<NonlinearDiffusionFEMSystem>("full");
+    auto & newton_sys = es.add_system<NonlinearDiffusionFEMSystem>("newton");
+    auto & petsc_sys = es.add_system<NonlinearDiffusionFEMSystem>("petsc");
+    newton_sys.create_constraint_elimination();
+    petsc_sys.create_constraint_elimination();
+    if (condense)
+      {
+        newton_sys.create_static_condensation();
+        petsc_sys.create_static_condensation();
+      }
+
+    for (auto * sys : {&full_sys, &newton_sys, &petsc_sys})
+      {
+        // The QUAD9 interior node holds a SECOND LAGRANGE dof to condense
+        const auto u = sys->add_variable("u", SECOND, LAGRANGE);
+        PeriodicBoundary periodic(RealVectorValue(0., 1.));
+        periodic.myboundary = 0;
+        periodic.pairedboundary = 2;
+        sys->get_dof_map().add_periodic_boundary(periodic);
+        sys->get_dof_map().add_dirichlet_boundary(
+            DirichletBoundary({3}, {u}, ConstFunction<Number>(2.)));
+
+        sys->time_solver = std::make_unique<SteadySolver>(*sys);
+        if (sys == &petsc_sys)
+          sys->time_solver->diff_solver() = std::make_unique<PetscDiffSolver>(*sys);
+        else
+          sys->time_solver->diff_solver() = std::make_unique<NewtonSolver>(*sys);
+        auto & solver = *sys->time_solver->diff_solver();
+        solver.relative_residual_tolerance = TOLERANCE * TOLERANCE;
+        solver.absolute_residual_tolerance = 0;
+        solver.relative_step_tolerance = 0;
+        solver.absolute_step_tolerance = 0;
+      }
+
+    mesh.allow_remote_element_removal(true);
+    mesh.delete_remote_elements();
+
+    refine_interior_element(mesh);
+
+    // The condensed problems are solved exactly, so each outer Krylov solve needs one iteration.
+    // The statically condensed operator has no action of its own, which the default SNES line
+    // search needs. The solver of a condensed problem appends "condensed_" to the system prefix
+    std::vector<std::pair<const char *, const char *>> options;
+    if (condense)
+      options = {{"-full_pc_type", "lu"},
+                 {"-newton_ksp_type", "preonly"},
+                 {"-newton_condensed_pc_type", "lu"},
+                 {"-petsc_ksp_type", "preonly"},
+                 {"-petsc_snes_linesearch_type", "basic"},
+                 {"-petsc_condensed_pc_type", "lu"}};
+    for (const auto & [name, value] : options)
+      LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
+
+    for (auto * sys : {&full_sys, &newton_sys, &petsc_sys})
+      sys->prefix_with_name(condense);
+
+    es.init();
+
+    for (auto * sys : {&full_sys, &newton_sys, &petsc_sys})
+      sys->solve();
+
+    for (const auto & [name, value] : options)
+      {
+        libmesh_ignore(value);
+        LibmeshPetscCall2(mesh.comm(), PetscOptionsClearValue(nullptr, name));
+      }
+
+    const auto & dof_map = full_sys.get_dof_map();
+    CPPUNIT_ASSERT(dof_map.n_constrained_dofs() > 0);
+    for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+      for (auto * sys : {&newton_sys, &petsc_sys})
+        LIBMESH_ASSERT_NUMBERS_EQUAL(
+            (*full_sys.solution)(i), (*sys->solution)(i), std::sqrt(TOLERANCE) * TOLERANCE);
   }
 
   /**
