@@ -640,8 +640,8 @@ BUILT_SOURCES = constraint_elimination_dof_map.h \
 	petsc_mffd_matrix.h petsc_preconditioner.h \
 	petsc_shell_matrix.h petsc_solver_exception.h petsc_vector.h \
 	preconditioner.h raw_accessor.h reduced_sparse_matrix.h \
-	refinement_selector.h shell_matrix.h sparse_matrix.h \
-	sparse_shell_matrix.h static_condensation.h \
+	reduced_vector.h refinement_selector.h shell_matrix.h \
+	sparse_matrix.h sparse_shell_matrix.h static_condensation.h \
 	static_condensation_dof_map.h \
 	static_condensation_preconditioner.h sum_shell_matrix.h \
 	tensor_shell_matrix.h tensor_tools.h tensor_value.h \
@@ -1823,6 +1823,9 @@ raw_accessor.h: $(top_srcdir)/include/numerics/raw_accessor.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 reduced_sparse_matrix.h: $(top_srcdir)/include/numerics/reduced_sparse_matrix.h
+	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
+
+reduced_vector.h: $(top_srcdir)/include/numerics/reduced_vector.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 refinement_selector.h: $(top_srcdir)/include/numerics/refinement_selector.h
