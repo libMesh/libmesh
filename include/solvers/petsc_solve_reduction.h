@@ -61,9 +61,16 @@ template <typename T>
 class PetscSolveReduction
 {
 public:
-  /// Assembles the full residual into its argument at the system's current_local_solution
+  /**
+   * Assembles the residual at the system's current_local_solution into its argument. The argument
+   * is on the space SNES solves in, and element assembly forms \f$ P'^T F(P(y)) \f$ in it. Under
+   * constraint elimination, the argument is the system \p rhs, a \p ReducedVector
+   */
   using AssembleResidual = std::function<void(NumericVector<T> &)>;
-  /// Assembles the full Jacobian into its argument at the system's current_local_solution
+  /**
+   * Assembles the Jacobian at the system's current_local_solution into its argument. The argument
+   * is on the space SNES solves in, and element assembly forms \f$ P'^T J P' \f$ in it
+   */
   using AssembleJacobian = std::function<void(SparseMatrix<T> &)>;
 
   PetscSolveReduction(ImplicitSystem & sys);

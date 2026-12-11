@@ -93,18 +93,8 @@ void ExplicitSystem::solve ()
 
 void ExplicitSystem::add_system_rhs ()
 {
-  // Possible that we cleared the _vectors but
-  // forgot to update the rhs pointer?
-  if (this->n_vectors() == 0)
-    rhs = nullptr;
-
-
-  // Only need to add the rhs if it isn't there
-  // already!
-  if (rhs == nullptr)
-    rhs = &(this->add_vector ("RHS Vector", false));
-
-  libmesh_assert(rhs);
+  // Add the rhs if it isn't in the system vector storage already
+  rhs = &(this->add_dual_vector ("RHS Vector"));
 }
 
 } // namespace libMesh

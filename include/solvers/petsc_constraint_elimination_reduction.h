@@ -56,7 +56,7 @@ public:
   virtual void inject(const NumericVector<T> & x, Vec y) const override;
 
   /**
-   * Assembles \f$ C^T F \f$ into the system's \p rhs and injects it into \p r
+   * Assembles \f$ C^T F \f$ into the system's reduced \p rhs and copies it into \p r
    */
   virtual void residual(Vec y, Vec r, const typename PetscSolveReduction<T>::AssembleResidual & assemble) override;
 

@@ -3203,6 +3203,11 @@ void DofMap::reinit_constraint_elimination()
     _constraint_elimination->reinit();
 }
 
+const ReducedDofMap * DofMap::reduced_space() const
+{
+  return _constraint_elimination.get();
+}
+
 unsigned int DofMap::add_variable(System & sys,
                                   std::string_view var,
                                   const FEType & type,
