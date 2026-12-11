@@ -151,6 +151,11 @@ int main (int argc, char ** argv)
   libmesh_example_requires(false, "--enable-dirichlet");
 #endif
 
+  // Constraint elimination relies on PETSc
+  if (libMesh::on_command_line("--eliminate-constraints"))
+    libmesh_example_requires(libMesh::default_solver_package() == PETSC_SOLVERS,
+                             "--enable-petsc");
+
   // Create a mesh with user-defined dimension.
   // Read number of elements from command line
   const int ps = libMesh::command_line_next("-n", 15);
