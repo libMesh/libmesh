@@ -207,8 +207,10 @@ std::unique_ptr<SparseMatrix<T>> ReducedSparseMatrix<T>::clone() const
 template <typename T>
 void ReducedSparseMatrix<T>::add(const T a, const SparseMatrix<T> & X)
 {
-  const auto & other = cast_ref<const ReducedSparseMatrix<T> &>(X);
-  _reduced->add(a, *other._reduced);
+  const auto * const other = dynamic_cast<const ReducedSparseMatrix<T> *>(&X);
+  libmesh_error_msg_if(!other || &other->_reduced_dof_map != &_reduced_dof_map,
+                       "A ReducedSparseMatrix can only add a matrix on the same reduced space");
+  _reduced->add(a, *other->_reduced);
 }
 
 template <typename T>

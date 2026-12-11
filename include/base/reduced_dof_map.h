@@ -22,6 +22,7 @@
 #include "libmesh/dof_map_base.h"
 #include "libmesh/variable.h"
 #include "libmesh/sparsity_pattern.h"
+#include "libmesh/enum_parallel_type.h"
 
 #include <memory>
 #include <string>
@@ -36,6 +37,10 @@ class System;
 class DofMap;
 class Elem;
 class Node;
+template <typename T>
+class NumericVector;
+template <typename T>
+class SparseMatrix;
 
 /**
  * A degree of freedom map for a reduced space: a subset of the degrees of freedom of a full \p
@@ -131,6 +136,44 @@ public:
    */
   const std::vector<dof_id_type> & local_retained_parent_dofs() const
   { return _local_retained_parent_dofs; }
+
+  /**
+   * \returns A new vector on this space, of parallel type \p type. Insertion into the vector takes
+   * full degree of freedom indices and drops unretained ones. Every other operation uses reduced
+   * indices. \p init_vector() sizes the vector
+   */
+  std::unique_ptr<NumericVector<Number>> build_vector(ParallelType type = PARALLEL) const;
+
+  /**
+   * Sizes \p vec, a vector from \p build_vector(), to this space, keeping its parallel type. A \p
+   * GHOSTED vector ghosts the reduced send list
+   */
+  void init_vector(NumericVector<Number> & vec) const;
+
+  /**
+   * Sets \p vec, a vector on this space, to \f$ R x \f$, the retained entries of \p parent, a
+   * vector on the parent space. Collective, because \p vec is closed at the end of the method
+   */
+  void restrict_vector(const NumericVector<Number> & parent, NumericVector<Number> & vec) const;
+
+  /**
+   * Writes \p vec, a vector on this space, into the retained entries of \p parent, a vector
+   * on the parent space. The other entries of \p parent are unchanged. Collective, because \p
+   * parent is closed at the end of the method
+   */
+  void prolong_retained(const NumericVector<Number> & vec, NumericVector<Number> & parent) const;
+
+  /**
+   * \returns The reduced degree of freedom map of \p vec if \p vec is a vector on a reduced space,
+   * or null if \p vec is on the full space
+   */
+  static const ReducedDofMap * reduced_map_of(const NumericVector<Number> & vec);
+
+  /**
+   * \returns A new matrix on this space. Insertion into the matrix takes full degree of freedom
+   * indices and drops unretained rows and columns
+   */
+  std::unique_ptr<SparseMatrix<Number>> build_matrix() const;
 
   /**
    * Whether field degree of freedom \p field_dof is retained: requires that both the parent retains
@@ -253,6 +296,13 @@ private:
    */
   void record_retained_dof(dof_id_type full_dof);
 
+  /**
+   * Asserts that \p vec has the local layout of this space and that \p parent has the local layout
+   * of the parent space. Copies between the two spaces require these layouts
+   */
+  void assert_layouts_match(const NumericVector<Number> & vec,
+                            const NumericVector<Number> & parent) const;
+
   /// The name that will be assigned to the reduced system when it's created in \p reinit()
   const std::string _reduced_system_name;
 
@@ -261,6 +311,15 @@ private:
 
   /// The local retained degrees of freedom in the parent numbering, sorted
   std::vector<dof_id_type> _local_retained_parent_dofs;
+
+  /**
+   * The parallel index set of \p _local_retained_parent_dofs, which copies between vectors on this
+   * space and on the parent space use. Its definition depends on the linear algebra package
+   */
+  struct RetainedParentIS;
+
+  /// The index set of \p _local_retained_parent_dofs, built by \p reinit()
+  std::unique_ptr<RetainedParentIS> _retained_parent_is;
 
   /// Whether \p reinit() has built the reduced space
   bool _initialized;

@@ -44,6 +44,15 @@ bool ConstraintEliminationDofMap::accepts_scalar_dof(const dof_id_type scalar_do
   return this->is_unconstrained(scalar_dof);
 }
 
+void ConstraintEliminationDofMap::prolong(const NumericVector<Number> & y,
+                                          NumericVector<Number> & x,
+                                          const bool homogeneous) const
+{
+  // The constrained entries of x are overwritten below, so their prior values do not matter
+  this->prolong_retained(y, x);
+  _dof_map.enforce_constraints_exactly(_system, &x, homogeneous);
+}
+
 bool ConstraintEliminationDofMap::is_unconstrained(const dof_id_type dof) const
 {
 #ifdef LIBMESH_ENABLE_CONSTRAINTS

@@ -70,7 +70,7 @@ template <typename T> class SparseMatrix;
  * \brief NumericVector interface to PETSc Vec.
  */
 template <typename T>
-class PetscVector final : public NumericVector<T>
+class PetscVector : public NumericVector<T>
 {
 public:
 

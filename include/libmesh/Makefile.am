@@ -287,6 +287,7 @@ BUILT_SOURCES = \
         preconditioner.h \
         raw_accessor.h \
         reduced_sparse_matrix.h \
+        reduced_vector.h \
         refinement_selector.h \
         shell_matrix.h \
         sparse_matrix.h \
@@ -1477,6 +1478,9 @@ raw_accessor.h: $(top_srcdir)/include/numerics/raw_accessor.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 reduced_sparse_matrix.h: $(top_srcdir)/include/numerics/reduced_sparse_matrix.h
+	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
+
+reduced_vector.h: $(top_srcdir)/include/numerics/reduced_vector.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 refinement_selector.h: $(top_srcdir)/include/numerics/refinement_selector.h
