@@ -453,7 +453,8 @@ am__libmesh_dbg_la_SOURCES_DIST =  \
 	src/numerics/petsc_shell_matrix.C src/numerics/petsc_vector.C \
 	src/numerics/preconditioner.C \
 	src/numerics/reduced_sparse_matrix.C \
-	src/numerics/shell_matrix.C src/numerics/sparse_matrix.C \
+	src/numerics/reduced_vector.C src/numerics/shell_matrix.C \
+	src/numerics/sparse_matrix.C \
 	src/numerics/sparse_shell_matrix.C \
 	src/numerics/static_condensation.C \
 	src/numerics/static_condensation_dof_map.C \
@@ -911,6 +912,7 @@ am__objects_1 =  \
 	src/numerics/libmesh_dbg_la-petsc_vector.lo \
 	src/numerics/libmesh_dbg_la-preconditioner.lo \
 	src/numerics/libmesh_dbg_la-reduced_sparse_matrix.lo \
+	src/numerics/libmesh_dbg_la-reduced_vector.lo \
 	src/numerics/libmesh_dbg_la-shell_matrix.lo \
 	src/numerics/libmesh_dbg_la-sparse_matrix.lo \
 	src/numerics/libmesh_dbg_la-sparse_shell_matrix.lo \
@@ -1293,7 +1295,8 @@ am__libmesh_devel_la_SOURCES_DIST =  \
 	src/numerics/petsc_shell_matrix.C src/numerics/petsc_vector.C \
 	src/numerics/preconditioner.C \
 	src/numerics/reduced_sparse_matrix.C \
-	src/numerics/shell_matrix.C src/numerics/sparse_matrix.C \
+	src/numerics/reduced_vector.C src/numerics/shell_matrix.C \
+	src/numerics/sparse_matrix.C \
 	src/numerics/sparse_shell_matrix.C \
 	src/numerics/static_condensation.C \
 	src/numerics/static_condensation_dof_map.C \
@@ -1750,6 +1753,7 @@ am__objects_2 =  \
 	src/numerics/libmesh_devel_la-petsc_vector.lo \
 	src/numerics/libmesh_devel_la-preconditioner.lo \
 	src/numerics/libmesh_devel_la-reduced_sparse_matrix.lo \
+	src/numerics/libmesh_devel_la-reduced_vector.lo \
 	src/numerics/libmesh_devel_la-shell_matrix.lo \
 	src/numerics/libmesh_devel_la-sparse_matrix.lo \
 	src/numerics/libmesh_devel_la-sparse_shell_matrix.lo \
@@ -2129,7 +2133,8 @@ am__libmesh_oprof_la_SOURCES_DIST =  \
 	src/numerics/petsc_shell_matrix.C src/numerics/petsc_vector.C \
 	src/numerics/preconditioner.C \
 	src/numerics/reduced_sparse_matrix.C \
-	src/numerics/shell_matrix.C src/numerics/sparse_matrix.C \
+	src/numerics/reduced_vector.C src/numerics/shell_matrix.C \
+	src/numerics/sparse_matrix.C \
 	src/numerics/sparse_shell_matrix.C \
 	src/numerics/static_condensation.C \
 	src/numerics/static_condensation_dof_map.C \
@@ -2586,6 +2591,7 @@ am__objects_3 =  \
 	src/numerics/libmesh_oprof_la-petsc_vector.lo \
 	src/numerics/libmesh_oprof_la-preconditioner.lo \
 	src/numerics/libmesh_oprof_la-reduced_sparse_matrix.lo \
+	src/numerics/libmesh_oprof_la-reduced_vector.lo \
 	src/numerics/libmesh_oprof_la-shell_matrix.lo \
 	src/numerics/libmesh_oprof_la-sparse_matrix.lo \
 	src/numerics/libmesh_oprof_la-sparse_shell_matrix.lo \
@@ -2965,7 +2971,8 @@ am__libmesh_opt_la_SOURCES_DIST =  \
 	src/numerics/petsc_shell_matrix.C src/numerics/petsc_vector.C \
 	src/numerics/preconditioner.C \
 	src/numerics/reduced_sparse_matrix.C \
-	src/numerics/shell_matrix.C src/numerics/sparse_matrix.C \
+	src/numerics/reduced_vector.C src/numerics/shell_matrix.C \
+	src/numerics/sparse_matrix.C \
 	src/numerics/sparse_shell_matrix.C \
 	src/numerics/static_condensation.C \
 	src/numerics/static_condensation_dof_map.C \
@@ -3422,6 +3429,7 @@ am__objects_4 =  \
 	src/numerics/libmesh_opt_la-petsc_vector.lo \
 	src/numerics/libmesh_opt_la-preconditioner.lo \
 	src/numerics/libmesh_opt_la-reduced_sparse_matrix.lo \
+	src/numerics/libmesh_opt_la-reduced_vector.lo \
 	src/numerics/libmesh_opt_la-shell_matrix.lo \
 	src/numerics/libmesh_opt_la-sparse_matrix.lo \
 	src/numerics/libmesh_opt_la-sparse_shell_matrix.lo \
@@ -3800,7 +3808,8 @@ am__libmesh_prof_la_SOURCES_DIST =  \
 	src/numerics/petsc_shell_matrix.C src/numerics/petsc_vector.C \
 	src/numerics/preconditioner.C \
 	src/numerics/reduced_sparse_matrix.C \
-	src/numerics/shell_matrix.C src/numerics/sparse_matrix.C \
+	src/numerics/reduced_vector.C src/numerics/shell_matrix.C \
+	src/numerics/sparse_matrix.C \
 	src/numerics/sparse_shell_matrix.C \
 	src/numerics/static_condensation.C \
 	src/numerics/static_condensation_dof_map.C \
@@ -4257,6 +4266,7 @@ am__objects_5 =  \
 	src/numerics/libmesh_prof_la-petsc_vector.lo \
 	src/numerics/libmesh_prof_la-preconditioner.lo \
 	src/numerics/libmesh_prof_la-reduced_sparse_matrix.lo \
+	src/numerics/libmesh_prof_la-reduced_vector.lo \
 	src/numerics/libmesh_prof_la-shell_matrix.lo \
 	src/numerics/libmesh_prof_la-sparse_matrix.lo \
 	src/numerics/libmesh_prof_la-sparse_shell_matrix.lo \
@@ -6464,6 +6474,7 @@ am__depfiles_remade = src/apps/$(DEPDIR)/amr_dbg-amr.Po \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-petsc_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-preconditioner.Plo \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_sparse_matrix.Plo \
+	src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-shell_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_shell_matrix.Plo \
@@ -6503,6 +6514,7 @@ am__depfiles_remade = src/apps/$(DEPDIR)/amr_dbg-amr.Po \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-petsc_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-preconditioner.Plo \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_sparse_matrix.Plo \
+	src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_shell_matrix.Plo \
@@ -6542,6 +6554,7 @@ am__depfiles_remade = src/apps/$(DEPDIR)/amr_dbg-amr.Po \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-petsc_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-preconditioner.Plo \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_sparse_matrix.Plo \
+	src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-shell_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_shell_matrix.Plo \
@@ -6581,6 +6594,7 @@ am__depfiles_remade = src/apps/$(DEPDIR)/amr_dbg-amr.Po \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-petsc_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-preconditioner.Plo \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_sparse_matrix.Plo \
+	src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_shell_matrix.Plo \
@@ -6620,6 +6634,7 @@ am__depfiles_remade = src/apps/$(DEPDIR)/amr_dbg-amr.Po \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-petsc_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-preconditioner.Plo \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_sparse_matrix.Plo \
+	src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Plo \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-shell_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_matrix.Plo \
 	src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_shell_matrix.Plo \
@@ -8568,6 +8583,7 @@ libmesh_SOURCES = \
         src/numerics/petsc_vector.C \
         src/numerics/preconditioner.C \
         src/numerics/reduced_sparse_matrix.C \
+        src/numerics/reduced_vector.C \
         src/numerics/shell_matrix.C \
         src/numerics/sparse_matrix.C \
         src/numerics/sparse_shell_matrix.C \
@@ -9984,6 +10000,9 @@ src/numerics/libmesh_dbg_la-preconditioner.lo:  \
 src/numerics/libmesh_dbg_la-reduced_sparse_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
+src/numerics/libmesh_dbg_la-reduced_vector.lo:  \
+	src/numerics/$(am__dirstamp) \
+	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_dbg_la-shell_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
@@ -11240,6 +11259,9 @@ src/numerics/libmesh_devel_la-preconditioner.lo:  \
 src/numerics/libmesh_devel_la-reduced_sparse_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
+src/numerics/libmesh_devel_la-reduced_vector.lo:  \
+	src/numerics/$(am__dirstamp) \
+	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_devel_la-shell_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
@@ -12443,6 +12465,9 @@ src/numerics/libmesh_oprof_la-preconditioner.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_oprof_la-reduced_sparse_matrix.lo:  \
+	src/numerics/$(am__dirstamp) \
+	src/numerics/$(DEPDIR)/$(am__dirstamp)
+src/numerics/libmesh_oprof_la-reduced_vector.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_oprof_la-shell_matrix.lo:  \
@@ -13650,6 +13675,9 @@ src/numerics/libmesh_opt_la-preconditioner.lo:  \
 src/numerics/libmesh_opt_la-reduced_sparse_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
+src/numerics/libmesh_opt_la-reduced_vector.lo:  \
+	src/numerics/$(am__dirstamp) \
+	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_opt_la-shell_matrix.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
@@ -14850,6 +14878,9 @@ src/numerics/libmesh_prof_la-preconditioner.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_prof_la-reduced_sparse_matrix.lo:  \
+	src/numerics/$(am__dirstamp) \
+	src/numerics/$(DEPDIR)/$(am__dirstamp)
+src/numerics/libmesh_prof_la-reduced_vector.lo:  \
 	src/numerics/$(am__dirstamp) \
 	src/numerics/$(DEPDIR)/$(am__dirstamp)
 src/numerics/libmesh_prof_la-shell_matrix.lo:  \
@@ -17470,6 +17501,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-petsc_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-preconditioner.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_sparse_matrix.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-shell_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_shell_matrix.Plo@am__quote@ # am--include-marker
@@ -17509,6 +17541,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-petsc_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-preconditioner.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_sparse_matrix.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_shell_matrix.Plo@am__quote@ # am--include-marker
@@ -17548,6 +17581,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-petsc_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-preconditioner.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_sparse_matrix.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-shell_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_shell_matrix.Plo@am__quote@ # am--include-marker
@@ -17587,6 +17621,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-petsc_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-preconditioner.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_sparse_matrix.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_shell_matrix.Plo@am__quote@ # am--include-marker
@@ -17626,6 +17661,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-petsc_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-preconditioner.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_sparse_matrix.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-shell_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_matrix.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_shell_matrix.Plo@am__quote@ # am--include-marker
@@ -20623,6 +20659,13 @@ src/numerics/libmesh_dbg_la-reduced_sparse_matrix.lo: src/numerics/reduced_spars
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_sparse_matrix.C' object='src/numerics/libmesh_dbg_la-reduced_sparse_matrix.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_dbg_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_dbg_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_dbg_la-reduced_sparse_matrix.lo `test -f 'src/numerics/reduced_sparse_matrix.C' || echo '$(srcdir)/'`src/numerics/reduced_sparse_matrix.C
+
+src/numerics/libmesh_dbg_la-reduced_vector.lo: src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_dbg_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_dbg_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_dbg_la-reduced_vector.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Tpo -c -o src/numerics/libmesh_dbg_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Tpo src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Plo
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_vector.C' object='src/numerics/libmesh_dbg_la-reduced_vector.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_dbg_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_dbg_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_dbg_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
 
 src/numerics/libmesh_dbg_la-shell_matrix.lo: src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_dbg_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_dbg_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_dbg_la-shell_matrix.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_dbg_la-shell_matrix.Tpo -c -o src/numerics/libmesh_dbg_la-shell_matrix.lo `test -f 'src/numerics/shell_matrix.C' || echo '$(srcdir)/'`src/numerics/shell_matrix.C
@@ -24047,6 +24090,13 @@ src/numerics/libmesh_devel_la-reduced_sparse_matrix.lo: src/numerics/reduced_spa
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_devel_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_devel_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_devel_la-reduced_sparse_matrix.lo `test -f 'src/numerics/reduced_sparse_matrix.C' || echo '$(srcdir)/'`src/numerics/reduced_sparse_matrix.C
 
+src/numerics/libmesh_devel_la-reduced_vector.lo: src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_devel_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_devel_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_devel_la-reduced_vector.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Tpo -c -o src/numerics/libmesh_devel_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Tpo src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Plo
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_vector.C' object='src/numerics/libmesh_devel_la-reduced_vector.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_devel_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_devel_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_devel_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+
 src/numerics/libmesh_devel_la-shell_matrix.lo: src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_devel_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_devel_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_devel_la-shell_matrix.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Tpo -c -o src/numerics/libmesh_devel_la-shell_matrix.lo `test -f 'src/numerics/shell_matrix.C' || echo '$(srcdir)/'`src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Tpo src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Plo
@@ -27469,6 +27519,13 @@ src/numerics/libmesh_oprof_la-reduced_sparse_matrix.lo: src/numerics/reduced_spa
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_sparse_matrix.C' object='src/numerics/libmesh_oprof_la-reduced_sparse_matrix.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_oprof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_oprof_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_oprof_la-reduced_sparse_matrix.lo `test -f 'src/numerics/reduced_sparse_matrix.C' || echo '$(srcdir)/'`src/numerics/reduced_sparse_matrix.C
+
+src/numerics/libmesh_oprof_la-reduced_vector.lo: src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_oprof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_oprof_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_oprof_la-reduced_vector.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Tpo -c -o src/numerics/libmesh_oprof_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Tpo src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Plo
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_vector.C' object='src/numerics/libmesh_oprof_la-reduced_vector.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_oprof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_oprof_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_oprof_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
 
 src/numerics/libmesh_oprof_la-shell_matrix.lo: src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_oprof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_oprof_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_oprof_la-shell_matrix.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_oprof_la-shell_matrix.Tpo -c -o src/numerics/libmesh_oprof_la-shell_matrix.lo `test -f 'src/numerics/shell_matrix.C' || echo '$(srcdir)/'`src/numerics/shell_matrix.C
@@ -30893,6 +30950,13 @@ src/numerics/libmesh_opt_la-reduced_sparse_matrix.lo: src/numerics/reduced_spars
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_opt_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_opt_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_opt_la-reduced_sparse_matrix.lo `test -f 'src/numerics/reduced_sparse_matrix.C' || echo '$(srcdir)/'`src/numerics/reduced_sparse_matrix.C
 
+src/numerics/libmesh_opt_la-reduced_vector.lo: src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_opt_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_opt_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_opt_la-reduced_vector.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Tpo -c -o src/numerics/libmesh_opt_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Tpo src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Plo
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_vector.C' object='src/numerics/libmesh_opt_la-reduced_vector.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_opt_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_opt_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_opt_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+
 src/numerics/libmesh_opt_la-shell_matrix.lo: src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_opt_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_opt_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_opt_la-shell_matrix.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Tpo -c -o src/numerics/libmesh_opt_la-shell_matrix.lo `test -f 'src/numerics/shell_matrix.C' || echo '$(srcdir)/'`src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Tpo src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Plo
@@ -34315,6 +34379,13 @@ src/numerics/libmesh_prof_la-reduced_sparse_matrix.lo: src/numerics/reduced_spar
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_sparse_matrix.C' object='src/numerics/libmesh_prof_la-reduced_sparse_matrix.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_prof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_prof_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_prof_la-reduced_sparse_matrix.lo `test -f 'src/numerics/reduced_sparse_matrix.C' || echo '$(srcdir)/'`src/numerics/reduced_sparse_matrix.C
+
+src/numerics/libmesh_prof_la-reduced_vector.lo: src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_prof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_prof_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_prof_la-reduced_vector.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Tpo -c -o src/numerics/libmesh_prof_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Tpo src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Plo
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='src/numerics/reduced_vector.C' object='src/numerics/libmesh_prof_la-reduced_vector.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_prof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_prof_la_CXXFLAGS) $(CXXFLAGS) -c -o src/numerics/libmesh_prof_la-reduced_vector.lo `test -f 'src/numerics/reduced_vector.C' || echo '$(srcdir)/'`src/numerics/reduced_vector.C
 
 src/numerics/libmesh_prof_la-shell_matrix.lo: src/numerics/shell_matrix.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(LIBTOOL) $(AM_V_lt) --tag=CXX $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(libmesh_prof_la_CPPFLAGS) $(CPPFLAGS) $(libmesh_prof_la_CXXFLAGS) $(CXXFLAGS) -MT src/numerics/libmesh_prof_la-shell_matrix.lo -MD -MP -MF src/numerics/$(DEPDIR)/libmesh_prof_la-shell_matrix.Tpo -c -o src/numerics/libmesh_prof_la-shell_matrix.lo `test -f 'src/numerics/shell_matrix.C' || echo '$(srcdir)/'`src/numerics/shell_matrix.C
@@ -38745,6 +38816,7 @@ distclean: distclean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_shell_matrix.Plo
@@ -38784,6 +38856,7 @@ distclean: distclean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_shell_matrix.Plo
@@ -38823,6 +38896,7 @@ distclean: distclean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_shell_matrix.Plo
@@ -38862,6 +38936,7 @@ distclean: distclean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_shell_matrix.Plo
@@ -38901,6 +38976,7 @@ distclean: distclean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_shell_matrix.Plo
@@ -41321,6 +41397,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_dbg_la-sparse_shell_matrix.Plo
@@ -41360,6 +41437,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_devel_la-sparse_shell_matrix.Plo
@@ -41399,6 +41477,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_oprof_la-sparse_shell_matrix.Plo
@@ -41438,6 +41517,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_opt_la-sparse_shell_matrix.Plo
@@ -41477,6 +41557,7 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-petsc_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-preconditioner.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_sparse_matrix.Plo
+	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-reduced_vector.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-shell_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_matrix.Plo
 	-rm -f src/numerics/$(DEPDIR)/libmesh_prof_la-sparse_shell_matrix.Plo
