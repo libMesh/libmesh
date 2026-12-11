@@ -326,9 +326,8 @@ public:
    */
   unsigned get_current_nonlinear_iteration_number() const;
 
-  virtual void create_static_condensation() override;
-
 protected:
+  virtual void attach_static_condensation_preconditioner() override;
 
   /**
    * Copies system parameters into nonlinear solver parameters

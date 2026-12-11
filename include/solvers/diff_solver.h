@@ -35,6 +35,7 @@ namespace libMesh
 // Forward Declarations
 class ImplicitSystem;
 template <typename T> class NumericVector;
+template <typename T> class Preconditioner;
 
 /**
  * Functor for use as callback in solve of nonlinear solver.
@@ -308,6 +309,12 @@ public:
   {
     return _exact_constraint_enforcement;
   }
+
+  /**
+   * Attach a preconditioner for the linear solves of this solver. Solvers that do not support a
+   * user preconditioner throw an error
+   */
+  virtual void attach_preconditioner(Preconditioner<Number> * preconditioner);
 
 protected:
 

@@ -210,6 +210,8 @@ void PetscVector<T>::add_vector (const NumericVector<T> & v_in,
   // Make sure the data passed in are really of Petsc types
   const PetscVector<T> * v = cast_ptr<const PetscVector<T> *>(&v_in);
   const PetscMatrixBase<T> * A = cast_ptr<const PetscMatrixBase<T> *>(&A_in);
+  // PETSc reads v->_vec, so v must not have its array checked out
+  v->_restore_array();
 
 
   // We shouldn't close() the matrix for you, as that would potentially modify the state of a const object.
@@ -238,6 +240,8 @@ void PetscVector<T>::add_vector_transpose (const NumericVector<T> & v_in,
   // Make sure the data passed in are really of Petsc types
   const PetscVector<T> * v = cast_ptr<const PetscVector<T> *>(&v_in);
   const PetscMatrixBase<T> * A = cast_ptr<const PetscMatrixBase<T> *>(&A_in);
+  // PETSc reads v->_vec, so v must not have its array checked out
+  v->_restore_array();
 
 
   // We shouldn't close() the matrix for you, as that would potentially modify the state of a const object.
@@ -266,6 +270,8 @@ void PetscVector<T>::add_vector_conjugate_transpose (const NumericVector<T> & v_
   // Make sure the data passed in are really of Petsc types
   const PetscVector<T> * v = cast_ptr<const PetscVector<T> *>(&v_in);
   const PetscMatrixBase<T> * A = cast_ptr<const PetscMatrixBase<T> *>(&A_in);
+  // PETSc reads v->_vec, so v must not have its array checked out
+  v->_restore_array();
 
   // We shouldn't close() the matrix for you, as that would potentially modify the state of a const object.
   if (!A->closed())

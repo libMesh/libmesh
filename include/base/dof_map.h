@@ -68,8 +68,10 @@ class MeshBase;
 class PeriodicBoundaryBase;
 class PeriodicBoundaries;
 class System;
-class NonlinearImplicitSystem;
+class ImplicitSystem;
 class StaticCondensationDofMap;
+class ReducedDofMap;
+class ConstraintEliminationDofMap;
 template <typename T> class DenseVectorBase;
 template <typename T> class DenseVector;
 template <typename T> class DenseMatrix;
@@ -527,17 +529,6 @@ public:
    */
   void reinit_send_list (MeshBase & mesh);
 
-
-  /**
-   * \returns A constant reference to the \p _send_list for this processor.
-   *
-   * The \p _send_list contains the global indices of all the
-   * variables in the global solution vector that influence the
-   * current processor.  This information can be used for gathers at
-   * each solution step to retrieve solution values needed for
-   * computation.
-   */
-  const std::vector<dof_id_type> & get_send_list() const { return _send_list; }
 
   /**
    * \returns A constant reference to the \p _n_nz list for this processor.
@@ -1583,12 +1574,12 @@ public:
   void enforce_adjoint_constraints_exactly (NumericVector<Number> & v,
                                             unsigned int q) const;
 
-  void enforce_constraints_on_residual (const NonlinearImplicitSystem & system,
+  void enforce_constraints_on_residual (const ImplicitSystem & system,
                                         NumericVector<Number> * rhs,
                                         NumericVector<Number> const * solution,
                                         bool homogeneous = true) const;
 
-  void enforce_constraints_on_jacobian (const NonlinearImplicitSystem & system,
+  void enforce_constraints_on_jacobian (const ImplicitSystem & system,
                                         SparseMatrix<Number> * jac) const;
 
 #ifdef LIBMESH_ENABLE_PERIODIC
@@ -1814,10 +1805,14 @@ public:
    * Can be told to calculate sparsity for the constrained matrix,
    * which may be necessary in the case of spline control node
    * constraints or sufficiently many user constraints.
+   *
+   * If \p reduced is provided, the pattern couples only the degrees
+   * of freedom that \p reduced retains, giving the nonzero counts of
+   * matrices in that reduced space.
    */
   std::unique_ptr<SparsityPattern::Build> build_sparsity(const MeshBase & mesh,
                                                          bool calculate_constrained = false,
-                                                         bool use_condensed_system = false) const;
+                                                         const ReducedDofMap * reduced = nullptr) const;
 
   /**
    * Set whether the given variable group should be p-refined on a
@@ -1868,6 +1863,36 @@ public:
    * Calls reinit on the static condensation map if it exists
    */
   void reinit_static_condensation();
+
+  /**
+   * Add a map of the unconstrained degrees of freedom, so that solves can eliminate the
+   * constrained ones
+   */
+  void create_constraint_elimination(MeshBase & mesh, System & system);
+
+  /**
+   * Whether a user has requested (and we've built) a constraint elimination object
+   */
+  bool has_constraint_elimination() const { return _constraint_elimination.get(); }
+
+  /**
+   * @returns The map of the unconstrained degrees of freedom. The map should already have been added
+   * with \p create_constraint_elimination() before a call to this API.
+   */
+  const ConstraintEliminationDofMap & get_constraint_elimination() const;
+
+  /**
+   * \returns The reduced space of the system matrix and of dual vectors, such as the right-hand
+   * side, or null if they use the full space. Constraint elimination gives a reduced space. Static
+   * condensation reduces only inside the solver, so it does not. Primal vectors restrict to the
+   * reduced space before the matrix acts on them
+   */
+  const ReducedDofMap * reduced_space() const;
+
+  /**
+   * Calls reinit on the constraint elimination map if it exists
+   */
+  void reinit_constraint_elimination();
 
 private:
 
@@ -2209,12 +2234,6 @@ private:
   std::vector<dof_id_type> _first_scalar_df;
 
   /**
-   * A list containing all the global DOF indices that affect the
-   * solution on my processor.
-   */
-  std::vector<dof_id_type> _send_list;
-
-  /**
    * Function object to call to add extra entries to the sparsity pattern
    */
   SparsityPattern::AugmentSparsityPattern * _augment_sparsity_pattern;
@@ -2420,6 +2439,10 @@ private:
 
   /// Static condensation class
   std::unique_ptr<StaticCondensationDofMap> _sc;
+
+  /// The map of the unconstrained degrees of freedom, used for building spaces
+  /// in which the constraints of \p this object have been eliminated.
+  std::unique_ptr<ConstraintEliminationDofMap> _constraint_elimination;
 };
 
 
@@ -2613,13 +2636,13 @@ inline void DofMap::enforce_adjoint_constraints_exactly (NumericVector<Number> &
 
 
 inline void DofMap::enforce_constraints_on_residual
-  (const NonlinearImplicitSystem &,
+  (const ImplicitSystem &,
    NumericVector<Number> *,
    NumericVector<Number> const *,
    bool) const {}
 
 inline void DofMap::enforce_constraints_on_jacobian
-  (const NonlinearImplicitSystem &,
+  (const ImplicitSystem &,
    SparseMatrix<Number> *) const {}
 
 #endif // LIBMESH_ENABLE_CONSTRAINTS
@@ -2962,6 +2985,13 @@ const StaticCondensationDofMap & DofMap::get_static_condensation() const
 {
   libmesh_assert(_sc);
   return *_sc;
+}
+
+inline
+const ConstraintEliminationDofMap & DofMap::get_constraint_elimination() const
+{
+  libmesh_assert(_constraint_elimination);
+  return *_constraint_elimination;
 }
 
 inline const std::pair<unsigned int, unsigned int> &

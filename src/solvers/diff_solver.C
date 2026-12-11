@@ -60,6 +60,13 @@ std::unique_ptr<DiffSolver> DiffSolver::build (sys_type & s)
 
 
 
+void DiffSolver::attach_preconditioner(Preconditioner<Number> *)
+{
+  libmesh_not_implemented_msg("This DiffSolver does not support a user preconditioner");
+}
+
+
+
 void DiffSolver::reinit ()
 {
   // Reset the max_step_size and max_residual_norm for a new mesh

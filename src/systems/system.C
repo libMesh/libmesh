@@ -39,6 +39,7 @@
 #include "libmesh/fe_interface.h"
 #include "libmesh/fe_compute_data.h"
 #include "libmesh/static_condensation.h"
+#include "libmesh/reduced_dof_map.h"
 #include "libmesh/static_condensation_dof_map.h"
 #include "libmesh/node_range.h"
 
@@ -56,6 +57,7 @@
 
 // C++ includes
 #include <sstream>   // for std::ostringstream
+#include <type_traits>
 
 namespace libMesh
 {
@@ -104,8 +106,6 @@ System::System (EquationSystems & es,
 {
   if (libMesh::on_command_line("--solver-system-names"))
     this->prefix_with_name(true);
-  if (libMesh::on_command_line("--" + name_in + "-static-condensation"))
-    this->create_static_condensation();
 }
 
 
@@ -182,15 +182,12 @@ void System::clear ()
   _vectors.clear();
   _vector_projections.clear();
   _vector_is_adjoint.clear();
+  _dual_vectors.clear();
   _is_initialized = false;
 
   // clear any user-added matrices
   _matrices.clear();
   _matrices_initialized = false;
-
-  // But our "basic"/"null" state may still have a StaticCondensation
-  if (libMesh::on_command_line("--" + _sys_name + "-static-condensation"))
-    this->create_static_condensation();
 }
 
 
@@ -209,6 +206,19 @@ void System::init ()
 void System::init_data ()
 {
   parallel_object_only();
+
+  // The ImplicitSystem constructor reads these options and populates the objects so if the
+  // objects don't exist here then that means we're not a system that supports them
+  libmesh_error_msg_if(libMesh::on_command_line("--" + _sys_name + "-static-condensation") &&
+                           !this->has_static_condensation(),
+                       "--" << _sys_name << "-static-condensation was given, but "
+                            << this->system_type()
+                            << " systems do not support static condensation");
+  libmesh_error_msg_if(libMesh::on_command_line("--" + _sys_name + "-eliminate-constraints") &&
+                           !this->has_constraint_elimination(),
+                       "--" << _sys_name << "-eliminate-constraints was given, but "
+                            << this->system_type()
+                            << " systems do not support constraint elimination");
 
   MeshBase & mesh = this->get_mesh();
 
@@ -234,8 +244,9 @@ void System::init_data ()
   // reinit_constraints() did prepare_send_list() for us.
 
   // Now finally after dof distribution and construction of any
-  // possible constraints, we may init any static condensation
-  // data
+  // possible constraints, we may init any constraint elimination
+  // data and then the static condensation data nested in it
+  _dof_map->reinit_constraint_elimination();
   _dof_map->reinit_static_condensation();
 
   // Resize the solution conformal to the current mesh
@@ -256,30 +267,7 @@ void System::init_data ()
 
   // initialize & zero other vectors, if necessary
   for (auto & [vec_name, vec] : _vectors)
-    {
-      libmesh_ignore(vec_name); // spurious warning from old gcc
-      const ParallelType type = vec->type();
-
-      if (type == GHOSTED)
-        {
-#ifdef LIBMESH_ENABLE_GHOSTED
-          vec->init (this->n_dofs(), this->n_local_dofs(),
-                           _dof_map->get_send_list(), /*fast=*/false,
-                           GHOSTED);
-#else
-          libmesh_error_msg("Cannot initialize ghosted vectors when they are not enabled.");
-#endif
-        }
-      else if (type == SERIAL)
-        {
-          vec->init (this->n_dofs(), false, type);
-        }
-      else
-        {
-          libmesh_assert_equal_to(type, PARALLEL);
-          vec->init (this->n_dofs(), this->n_local_dofs(), false, type);
-        }
-    }
+    this->init_vector(vec_name, *vec);
 
   // Add matrices
   this->add_matrices();
@@ -388,27 +376,18 @@ void System::restrict_vectors ()
     {
       NumericVector<Number> * v = vec.get();
 
-      if (_vector_projections[vec_name])
+      // The reduced space is known only after reinit() rebuilds it, so reinit() must populate
+      // reduced vectors instead of the projections here
+      if (this->vector_is_reduced(vec_name))
+        libmesh_error_msg_if(_vector_projections[vec_name],
+                             "Cannot project the dual vector " << vec_name
+                                 << " on a reduced space");
+      else if (_vector_projections[vec_name])
         {
           this->project_vector (*v, this->vector_is_adjoint(vec_name));
         }
       else
-        {
-          const ParallelType type = vec->type();
-
-          if (type == GHOSTED)
-            {
-#ifdef LIBMESH_ENABLE_GHOSTED
-              vec->init (this->n_dofs(), this->n_local_dofs(),
-                               _dof_map->get_send_list(), /*fast=*/false,
-                               GHOSTED);
-#else
-              libmesh_error_msg("Cannot initialize ghosted vectors when they are not enabled.");
-#endif
-            }
-          else
-            vec->init (this->n_dofs(), this->n_local_dofs(), false, type);
-        }
+        this->init_vector(vec_name, *v);
     }
 
   const std::vector<dof_id_type> & send_list = _dof_map->get_send_list ();
@@ -453,9 +432,14 @@ void System::reinit ()
   // project_vector handles vector initialization now
   libmesh_assert_equal_to (solution->size(), current_local_solution->size());
 
-  // Make sure our static condensation dof map is up-to-date before we init any
-  // static condensation matrices
+  // Make sure our constraint elimination and static condensation dof maps are up-to-date before
+  // we init any matrices on their reduced spaces
+  this->get_dof_map().reinit_constraint_elimination();
   this->get_dof_map().reinit_static_condensation();
+
+  for (const auto & vec_name : _dual_vectors)
+    if (this->vector_is_reduced(vec_name))
+      this->init_vector(vec_name, *libmesh_map_find(_vectors, vec_name));
 
   if (!_matrices.empty() && !_basic_system_only)
     {
@@ -617,6 +601,11 @@ void System::assemble_qoi_derivative(const QoISet & qoi_indices,
 #if defined(DEBUG) && !defined(LIBMESH_ENABLE_DEPRECATED)
   MeshTools::libmesh_assert_valid_is_prepared(this->get_mesh());
 #endif
+
+  // A reduced QoI derivative is C^T dq/du. Dropping the constrained rows of dq/du is wrong
+  if (!apply_constraints && this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "QoI derivative assembly without constraints does not support constraint elimination");
 
   // Call the user-specified quantity of interest function
   this->user_QOI_derivative(qoi_indices, include_liftfunc,
@@ -836,15 +825,8 @@ NumericVector<Number> & System::add_vector (std::string_view vec_name,
                   // add ghosted coefficients, but copy and swap is
                   // simpler.  If anyone actually ever uses this case
                   // for real we can look into optimizing it.
-                  auto new_vec = NumericVector<Number>::build(this->comm());
-                  new_vec->set_options_prefix(_options_prefix);
-#ifdef LIBMESH_ENABLE_GHOSTED
-                  new_vec->init (this->n_dofs(), this->n_local_dofs(),
-                                 _dof_map->get_send_list(), /*fast=*/false,
-                                 GHOSTED);
-#else
-                  libmesh_error_msg("Cannot initialize ghosted vectors when they are not enabled.");
-#endif
+                  auto new_vec = this->build_vector(vec_name, GHOSTED);
+                  this->init_vector(vec_name, *new_vec);
 
                   *new_vec = vec;
                   vec.swap(*new_vec);
@@ -866,13 +848,8 @@ NumericVector<Number> & System::add_vector (std::string_view vec_name,
   // requested ParallelType directly to NumericVector::build() so
   // that, even if the vector is not initialized now, it will get the
   // right type when it is initialized later.
-  auto pr =
-    _vectors.emplace(vec_name,
-                     NumericVector<Number>::build(this->comm(),
-                                                  libMesh::default_solver_package(),
-                                                  type));
+  auto pr = _vectors.emplace(vec_name, this->build_vector(vec_name, type));
   auto buf = pr.first->second.get();
-  buf->set_options_prefix(_options_prefix);
   _vector_projections.emplace(vec_name, projections);
 
   // Vectors are primal by default
@@ -880,22 +857,142 @@ NumericVector<Number> & System::add_vector (std::string_view vec_name,
 
   // Initialize it if necessary
   if (_is_initialized)
-    {
-      if (type == GHOSTED)
-        {
-#ifdef LIBMESH_ENABLE_GHOSTED
-          buf->init (this->n_dofs(), this->n_local_dofs(),
-                     _dof_map->get_send_list(), /*fast=*/false,
-                     GHOSTED);
-#else
-          libmesh_error_msg("Cannot initialize ghosted vectors when they are not enabled.");
-#endif
-        }
-      else
-        buf->init (this->n_dofs(), this->n_local_dofs(), false, type);
-    }
+    this->init_vector(vec_name, *buf);
 
   return *buf;
+}
+
+
+
+NumericVector<Number> & System::add_dual_vector(std::string_view vec_name,
+                                                const ParallelType type)
+{
+  // The conditional here covers converting a vector added earlier by name, e.g. by a read, to a
+  // dual vector. Its storage is already on the right space unless the space of dual vectors is
+  // reduced. An already initialized vector holds a vector in the full space, e.g. the zero
+  // embedding that I/O writes, so it must be restricted if the dual space is reduced
+  if (const bool existed = _vectors.count(vec_name);
+      _dual_vectors.emplace(vec_name).second && existed && this->vector_is_reduced(vec_name))
+    {
+      auto & vec = libmesh_map_find(_vectors, vec_name);
+      auto reduced = this->build_vector(vec_name, vec->type());
+      if (_is_initialized)
+        {
+          this->init_vector(vec_name, *reduced);
+          vec->close();
+          this->get_dof_map().reduced_space()->restrict_vector(*vec, *reduced);
+        }
+      vec = std::move(reduced);
+    }
+  return this->add_vector(vec_name, /*projections=*/false, type);
+}
+
+
+
+void System::rebuild_dual_vectors()
+{
+  libmesh_error_msg_if(_is_initialized, "Dual vectors can change their space only before init()");
+  for (const auto & vec_name : _dual_vectors)
+    {
+      auto & vec = libmesh_map_find(_vectors, vec_name);
+      vec = this->build_vector(vec_name, vec->type());
+    }
+}
+
+
+
+bool System::vector_is_reduced(std::string_view vec_name) const
+{
+  return _dual_vectors.count(vec_name) && this->get_dof_map().reduced_space();
+}
+
+
+
+std::unique_ptr<NumericVector<Number>> System::build_vector(std::string_view vec_name,
+                                                            const ParallelType type) const
+{
+  auto vec = this->vector_is_reduced(vec_name)
+                 ? this->get_dof_map().reduced_space()->build_vector(type)
+                 : NumericVector<Number>::build(
+                       this->comm(), libMesh::default_solver_package(), type);
+  vec->set_options_prefix(_options_prefix);
+  return vec;
+}
+
+
+
+std::unique_ptr<NumericVector<Number>>
+System::parent_space_vector(const NumericVector<Number> & vec) const
+{
+  const ReducedDofMap * const reduced_map = ReducedDofMap::reduced_map_of(vec);
+  if (!reduced_map)
+    return nullptr;
+
+  const DofMapBase & parent_map = reduced_map->parent();
+  auto parent = NumericVector<Number>::build(this->comm());
+  parent->init(parent_map.n_dofs(), parent_map.n_local_dofs(), false, PARALLEL);
+  reduced_map->prolong_retained(vec, *parent);
+  return parent;
+}
+
+
+
+template <typename V>
+System::IOVector<V>::IOVector(const System & sys, V & vec)
+  : _vec(vec), _embedding(sys.parent_space_vector(vec))
+{
+  // Files hold full degree of freedom indices, so a reduced vector must reduce the full space
+  libmesh_assert(!_embedding ||
+                 &ReducedDofMap::reduced_map_of(vec)->parent() == &sys.get_dof_map());
+}
+
+
+
+template <typename V>
+void System::IOVector<V>::finish_read() const
+{
+  // V is const if we're writing the vector to output. V is non-const if we're reading
+  // from input into a full vector which we then restrict to the _vec we actually care
+  // about
+  if constexpr (!std::is_const_v<V>)
+    if (_embedding)
+      ReducedDofMap::reduced_map_of(_vec)->restrict_vector(*_embedding, _vec);
+}
+
+
+
+template class System::IOVector<NumericVector<Number>>;
+template class System::IOVector<const NumericVector<Number>>;
+
+
+
+void System::init_vector(std::string_view vec_name, NumericVector<Number> & vec) const
+{
+  const ParallelType type = vec.type();
+
+  if (this->vector_is_reduced(vec_name))
+    {
+      this->get_dof_map().reduced_space()->init_vector(vec);
+      return;
+    }
+
+  if (type == GHOSTED)
+    {
+#ifdef LIBMESH_ENABLE_GHOSTED
+      vec.init (this->n_dofs(), this->n_local_dofs(),
+                _dof_map->get_send_list(), /*fast=*/false,
+                GHOSTED);
+#else
+      libmesh_error_msg("Cannot initialize ghosted vectors when they are not enabled.");
+#endif
+    }
+  else if (type == SERIAL)
+    vec.init (this->n_dofs(), false, type);
+  else
+    {
+      libmesh_assert_equal_to(type, PARALLEL);
+      vec.init (this->n_dofs(), this->n_local_dofs(), false, type);
+    }
 }
 
 void System::remove_vector (std::string_view vec_name)
@@ -913,6 +1010,9 @@ void System::remove_vector (std::string_view vec_name)
       auto adj_it = _vector_is_adjoint.find(vec_name);
       libmesh_assert(adj_it != _vector_is_adjoint.end());
       _vector_is_adjoint.erase(adj_it);
+
+      if (auto dual_it = _dual_vectors.find(vec_name); dual_it != _dual_vectors.end())
+        _dual_vectors.erase(dual_it);
     }
 }
 
@@ -1061,6 +1161,14 @@ SparseMatrix<Number> & System::add_matrix (std::string_view mat_name,
                                                     *this,
                                                     this->get_dof_map(),
                                                     this->get_dof_map().get_static_condensation());
+    }
+  else if (const ReducedDofMap * const reduced_space = this->get_dof_map().reduced_space())
+    {
+      if (mat_build_type == MatrixBuildType::DIAGONAL)
+        libmesh_error_msg(
+            "We do not currently support a reduced degree of freedom space for the diagonal matrix "
+            "type");
+      matrix = reduced_space->build_matrix();
     }
   else
     matrix = SparseMatrix<Number>::build(this->comm(), libMesh::default_solver_package());
@@ -1337,12 +1445,12 @@ const NumericVector<Number> & System::get_weighted_sensitivity_adjoint_solution 
 
 
 
-NumericVector<Number> & System::add_adjoint_rhs (unsigned int i)
+NumericVector<Number> & System::add_adjoint_rhs (unsigned int i, const ParallelType type)
 {
   std::ostringstream adjoint_rhs_name;
   adjoint_rhs_name << "adjoint_rhs" << i;
 
-  return this->add_vector(adjoint_rhs_name.str(), false);
+  return this->add_dual_vector(adjoint_rhs_name.str(), type);
 }
 
 
@@ -1372,7 +1480,7 @@ NumericVector<Number> & System::add_sensitivity_rhs (unsigned int i)
   std::ostringstream sensitivity_rhs_name;
   sensitivity_rhs_name << "sensitivity_rhs" << i;
 
-  return this->add_vector(sensitivity_rhs_name.str(), false);
+  return this->add_dual_vector(sensitivity_rhs_name.str());
 }
 
 
@@ -2718,7 +2826,17 @@ Tensor System::point_hessian(unsigned int, const Point &, const NumericVector<Nu
 
 void System::create_static_condensation()
 {
-  this->get_dof_map().create_static_condensation(this->get_mesh(), *this);
+  libmesh_error_msg(this->system_type() << " systems do not support static condensation");
+}
+
+void System::create_constraint_elimination()
+{
+  libmesh_error_msg(this->system_type() << " systems do not support constraint elimination");
+}
+
+bool System::has_constraint_elimination() const
+{
+  return this->get_dof_map().has_constraint_elimination();
 }
 
 bool System::has_static_condensation() const

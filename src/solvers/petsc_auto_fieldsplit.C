@@ -63,6 +63,11 @@ void petsc_auto_fieldsplit (PC my_pc,
 
   if (libMesh::on_command_line("--solver-variable-names"))
     {
+      // The splits below index the full degree of freedom space
+      if (sys.get_dof_map().has_constraint_elimination())
+        libmesh_not_implemented_msg(
+            "--solver-variable-names is not supported with constraint elimination");
+
       for (auto v : make_range(sys.n_vars()))
         {
           const std::string & var_name = sys.variable_name(v);

@@ -119,15 +119,15 @@ public:
   /**
    * The system matrix.  Implicit systems are characterized by
    * the need to solve the linear system Ax=b.  This is the
-   * right-hand-side vector b.
+   * right-hand-side vector b. Under constraint elimination it is a \p ReducedVector
    */
   NumericVector<Number> * rhs;
 
-private:
+protected:
 
   /**
-   * Add the system right-hand-side vector to the \p _vectors data structure.
-   * Useful in initialization.
+   * Add the system right-hand-side vector to the \p _vectors data structure, if it is not there,
+   * and point \p rhs at it. Useful in initialization.
    */
   void add_system_rhs ();
 };

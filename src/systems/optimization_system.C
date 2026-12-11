@@ -155,6 +155,11 @@ void OptimizationSystem::solve ()
 {
   LOG_SCOPE("solve()", "OptimizationSystem");
 
+  // The optimization solvers work on full vectors and full constraint Jacobians
+  if (this->has_static_condensation() || this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "OptimizationSystem does not support static condensation nor constraint elimination");
+
   optimization_solver->init();
   optimization_solver->solve ();
 

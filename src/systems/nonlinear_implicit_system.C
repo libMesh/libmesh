@@ -60,8 +60,10 @@ NonlinearImplicitSystem::NonlinearImplicitSystem (EquationSystems & es,
   es.parameters.set<bool>("reuse preconditioner") = false;
   es.parameters.set<unsigned int>("reuse preconditioner maximum linear iterations") = 1;
 
+  // The ImplicitSystem constructor may have created static condensation before nonlinear_solver
+  // existed
   if (this->has_static_condensation())
-    this->setup_static_condensation_preconditioner(*nonlinear_solver);
+    this->attach_static_condensation_preconditioner();
 }
 
 
@@ -70,9 +72,8 @@ NonlinearImplicitSystem::~NonlinearImplicitSystem () = default;
 
 
 
-void NonlinearImplicitSystem::create_static_condensation()
+void NonlinearImplicitSystem::attach_static_condensation_preconditioner()
 {
-  Parent::create_static_condensation();
   this->setup_static_condensation_preconditioner(*nonlinear_solver);
 }
 
@@ -88,10 +89,6 @@ void NonlinearImplicitSystem::clear ()
 
   // clear the parent data
   Parent::clear();
-
-  // And restore any StaticCondensation to defaults
-  if (this->has_static_condensation())
-    this->setup_static_condensation_preconditioner(*nonlinear_solver);
 }
 
 

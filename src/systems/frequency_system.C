@@ -340,11 +340,6 @@ void FrequencySystem::solve (const unsigned int n_start,
   EquationSystems & es =
     this->get_equation_systems();
 
-  // Get the user-specified linear solver tolerance,
-  //     the user-specified maximum # of linear solver iterations,
-  //     the user-specified wave speed
-  const auto [maxits, tol] = this->get_linear_solve_parameters();
-
   // start solver loop
   for (unsigned int n=n_start; n<= n_stop; n++)
     {
@@ -356,7 +351,12 @@ void FrequencySystem::solve (const unsigned int n_start,
 
       // Solve the linear system for this specific frequency
       const std::pair<unsigned int, Real> rval =
-        linear_solver->solve (*matrix, *solution, *rhs, tol, maxits);
+        this->solve_linear_system(*linear_solver,
+                                  *solution,
+                                  *rhs,
+                                  LinearOperator::PRIMAL,
+                                  SolutionConstraints::INHOMOGENEOUS,
+                                  /*enforce_exactly=*/false);
 
       std::tie(_n_linear_iterations, _final_linear_residual) = rval;
       vec_rval.push_back(rval);

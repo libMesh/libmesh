@@ -33,6 +33,7 @@
 // C++ Includes
 #include <memory>
 #include <numeric> // for std::partial_sum
+#include <optional>
 #include <set>
 
 
@@ -460,6 +461,10 @@ void System::read_parallel_data (Xdr & io,
           // throw it away.
           if (read_additional_data && nvecs)
             {
+              // A reduced vector is read through its zero embedding on the full space
+              const IOVector<NumericVector<Number>> io_vec(*this, *pos->second);
+              NumericVector<Number> & vec = io_vec.vector();
+
               // Loop over each non-SCALAR variable and each node, and read out the value.
               for (unsigned int data_var=0; data_var<nv; data_var++)
                 {
@@ -473,7 +478,7 @@ void System::read_parallel_data (Xdr & io,
                             libmesh_assert_not_equal_to (node->dof_number(sys_num, var, comp),
                                                          DofObject::invalid_id);
                             libmesh_assert_less (cnt, io_buffer.size());
-                            pos->second->set(node->dof_number(sys_num, var, comp), io_buffer[cnt++]);
+                            vec.set(node->dof_number(sys_num, var, comp), io_buffer[cnt++]);
                           }
 
                       // Then read the element DOF values
@@ -483,7 +488,7 @@ void System::read_parallel_data (Xdr & io,
                             libmesh_assert_not_equal_to (elem->dof_number(sys_num, var, comp),
                                                          DofObject::invalid_id);
                             libmesh_assert_less (cnt, io_buffer.size());
-                            pos->second->set(elem->dof_number(sys_num, var, comp), io_buffer[cnt++]);
+                            vec.set(elem->dof_number(sys_num, var, comp), io_buffer[cnt++]);
                           }
                     }
                 }
@@ -501,13 +506,14 @@ void System::read_parallel_data (Xdr & io,
                           dof_map.SCALAR_dof_indices(SCALAR_dofs, var);
 
                           for (auto dof : SCALAR_dofs)
-                            pos->second->set(dof, io_buffer[cnt++]);
+                            vec.set(dof, io_buffer[cnt++]);
                         }
                     }
                 }
 
               // And we're done setting entries for this variable
-              pos->second->close();
+              vec.close();
+              io_vec.finish_read();
             }
 
           // If we've got vectors then we need to be iterating through
@@ -988,13 +994,19 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
 {
   parallel_object_only();
 
+  // A reduced vector is read through its zero embedding on the full space
+  std::optional<IOVector<NumericVector<Number>>> io_view;
+  if (vec)
+    io_view.emplace(*this, *vec);
+  NumericVector<Number> * const io_vec = io_view ? &io_view->vector() : nullptr;
+
 #ifndef NDEBUG
   // In parallel we better be reading a parallel vector -- if not
   // we will not set all of its components below!!
-  if (this->n_processors() > 1 && vec)
+  if (this->n_processors() > 1 && io_vec)
     {
-      libmesh_assert (vec->type() == PARALLEL ||
-                      vec->type() == GHOSTED);
+      libmesh_assert (io_vec->type() == PARALLEL ||
+                      io_vec->type() == GHOSTED);
     }
 #endif
 
@@ -1032,7 +1044,7 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
                                                    this->get_mesh().local_nodes_end(),
                                                    InValType(),
                                                    io,
-                                                   std::vector<NumericVector<Number> *> (1,vec));
+                                                   std::vector<NumericVector<Number> *> (1,io_vec));
 
 
       //------------------------------------
@@ -1045,7 +1057,7 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
                                                    this->get_mesh().local_elements_end(),
                                                    InValType(),
                                                    io,
-                                                   std::vector<NumericVector<Number> *> (1,vec));
+                                                   std::vector<NumericVector<Number> *> (1,io_vec));
     }
 
   // for older versions, read variables var-major
@@ -1067,7 +1079,7 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
                                                            this->get_mesh().local_nodes_end(),
                                                            InValType(),
                                                            io,
-                                                           std::vector<NumericVector<Number> *> (1,vec),
+                                                           std::vector<NumericVector<Number> *> (1,io_vec),
                                                            var);
 
 
@@ -1081,7 +1093,7 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
                                                            this->get_mesh().local_elements_end(),
                                                            InValType(),
                                                            io,
-                                                           std::vector<NumericVector<Number> *> (1,vec),
+                                                           std::vector<NumericVector<Number> *> (1,io_vec),
                                                            var);
             } // end variable loop
         }
@@ -1097,12 +1109,15 @@ numeric_index_type System::read_serialized_vector (Xdr & io,
 #ifndef NDEBUG
           n_assigned_vals +=
 #endif
-            this->read_SCALAR_dofs (var, io, vec);
+            this->read_SCALAR_dofs (var, io, io_vec);
         }
     }
 
-  if (vec)
-    vec->close();
+  if (io_view)
+    {
+      io_vec->close();
+      io_view->finish_read();
+    }
 
 #ifndef NDEBUG
   this->comm().sum (n_assigned_vals);
@@ -1437,8 +1452,12 @@ void System::write_parallel_data (Xdr & io,
   // Only write additional vectors if wanted
   if (write_additional_data)
     {
-      for (auto & [vec_name, vec] : _vectors)
+      for (auto & [vec_name, stored_vec] : _vectors)
         {
+          // A reduced vector is written as its zero embedding on the full space
+          const IOVector<const NumericVector<Number>> io_vec(*this, *stored_vec);
+          const NumericVector<Number> * const vec = &io_vec.vector();
+
           io_buffer.clear();
           io_buffer.reserve(vec->local_size());
 
@@ -1966,9 +1985,13 @@ unsigned int System::write_SCALAR_dofs (const NumericVector<Number> & vec,
 
 
 dof_id_type System::write_serialized_vector (Xdr & io,
-                                             const NumericVector<Number> & vec) const
+                                             const NumericVector<Number> & stored_vec) const
 {
   parallel_object_only();
+
+  // A reduced vector is written as its zero embedding on the full space
+  const IOVector<const NumericVector<Number>> io_vec(*this, stored_vec);
+  const NumericVector<Number> & vec = io_vec.vector();
 
   libmesh_assert (io.writing());
 
@@ -2013,9 +2036,19 @@ dof_id_type System::write_serialized_vector (Xdr & io,
 
 template <typename InValType>
 std::size_t System::read_serialized_vectors (Xdr & io,
-                                             const std::vector<NumericVector<Number> *> & vectors) const
+                                             const std::vector<NumericVector<Number> *> & stored_vectors) const
 {
   parallel_object_only();
+
+  // A reduced vector is read through its zero embedding on the full space
+  std::vector<std::optional<IOVector<NumericVector<Number>>>> io_vecs(stored_vectors.size());
+  std::vector<NumericVector<Number> *> vectors(stored_vectors.size(), nullptr);
+  for (const auto i : index_range(vectors))
+    if (stored_vectors[i])
+      {
+        io_vecs[i].emplace(*this, *stored_vectors[i]);
+        vectors[i] = &io_vecs[i]->vector();
+      }
 
   // Error checking
   // #ifndef NDEBUG
@@ -2102,6 +2135,9 @@ std::size_t System::read_serialized_vectors (Xdr & io,
       libmesh_assert_not_equal_to (vec, 0);
       vec->close();
     }
+  for (const auto & io_vec : io_vecs)
+    if (io_vec)
+      io_vec->finish_read();
 
   return read_length;
 }
@@ -2109,9 +2145,18 @@ std::size_t System::read_serialized_vectors (Xdr & io,
 
 
 std::size_t System::write_serialized_vectors (Xdr & io,
-                                              const std::vector<const NumericVector<Number> *> & vectors) const
+                                              const std::vector<const NumericVector<Number> *> & stored_vectors) const
 {
   parallel_object_only();
+
+  // A reduced vector is written as its zero embedding on the full space
+  std::vector<std::optional<IOVector<const NumericVector<Number>>>> io_vecs(stored_vectors.size());
+  std::vector<const NumericVector<Number> *> vectors(stored_vectors.size());
+  for (const auto i : index_range(vectors))
+    {
+      io_vecs[i].emplace(*this, *stored_vectors[i]);
+      vectors[i] = &io_vecs[i]->vector();
+    }
 
   libmesh_assert (io.writing());
 

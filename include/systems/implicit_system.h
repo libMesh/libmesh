@@ -26,6 +26,7 @@
 // C++ includes
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 namespace libMesh
 {
@@ -329,10 +330,67 @@ public:
 
   virtual void create_static_condensation() override;
 
+  virtual void create_constraint_elimination() override;
+
   /**
    * \returns The static condensation system matrix
    */
   StaticCondensation & get_static_condensation();
+
+  /**
+   * The operator of a solve in \p solve_linear_system()
+   */
+  enum class LinearOperator
+  {
+    /// Solves with the system \p matrix \f$ A \f$, as forward, sensitivity, and Newton solves do
+    PRIMAL,
+    /// Solves with \f$ A^T \f$, as adjoint solves do
+    ADJOINT
+  };
+
+  /**
+   * The constraints that the solution of \p solve_linear_system() satisfies. A forward solve finds
+   * a solution, which satisfies the generally inhomogeneous constraints \f$ x = C y + h \f$.
+   * Sensitivity and Newton-step solves find a difference of solutions, which satisfies the
+   * homogeneous constraints \f$ x = C y \f$. An adjoint solve for a quantity of interest \f$ q \f$
+   * finds a solution of the adjoint constraints \f$ x = C y + h_q \f$
+   */
+  enum class SolutionConstraints
+  {
+    INHOMOGENEOUS,
+    HOMOGENEOUS,
+    ADJOINT
+  };
+
+  /**
+   * Solves a linear system with the system \p matrix for the full solution \p x. \p b is on the
+   * space that \p matrix acts on, and \p op selects \f$ A \f$ or \f$ A^T \f$. An \p ADJOINT \p op
+   * requires \p ADJOINT \p constraints, and \p qoi is the index of their quantity of interest.
+   *
+   * Under constraint elimination, the matrix/solver/operator space is the reduced unconstrained
+   * space, and \p b is a \p ReducedVector. \p solver finds \f$ y \f$ from the initial guess
+   * \f$ R x \f$, and then \p x is \f$ C y + h \f$, \f$ C y \f$, or \f$ C y + h_q \f$, as
+   * \p constraints specifies.
+   *
+   * Without constraint elimination, \p solver finds \p x directly, and an iterative solver can
+   * leave \p x off the constraints. If \p enforce_exactly is true, \p x then gets the constraints
+   * that \p constraints names enforced exactly.
+   *
+   * \p pc is the optional preconditioning matrix of a \p PRIMAL solve. \p tol and \p m_its
+   * default to values from \p get_linear_solve_parameters()
+   * \returns The iteration count and final residual norm of \p solver
+   */
+  std::pair<unsigned int, Real>
+  solve_linear_system(LinearSolver<Number> & solver,
+                      NumericVector<Number> & x,
+                      NumericVector<Number> & b,
+                      LinearOperator op,
+                      SolutionConstraints constraints,
+                      bool enforce_exactly,
+                      SparseMatrix<Number> * pc = nullptr,
+                      std::optional<double> tol = std::nullopt,
+                      std::optional<unsigned int> m_its = std::nullopt,
+                      std::optional<unsigned int> qoi = std::nullopt);
 
 protected:
   /**
@@ -344,7 +402,67 @@ protected:
    * Sets up the static condensation preconditioner for the supplied \p solver
    */
   template <typename T>
-  void setup_static_condensation_preconditioner(T & solver);
+  void setup_static_condensation_preconditioner(T & solver) const;
+
+  /**
+   * A primal vector on the space of the system \p matrix. It refers to a full primal vector if
+   * \p DofMap::reduced_space() is null. Otherwise it owns the restriction of one to the reduced
+   * space.
+   */
+  class ReducedSpaceVector
+  {
+  public:
+    /**
+     * Refers to \p full, which the matrix acts on directly. \p full must outlive this object
+     */
+    explicit ReducedSpaceVector(const NumericVector<Number> & full);
+
+    /**
+     * Takes ownership of \p restricted, a vector on the reduced space
+     */
+    explicit ReducedSpaceVector(std::unique_ptr<NumericVector<Number>> restricted);
+
+    ReducedSpaceVector(ReducedSpaceVector &&);
+
+    ~ReducedSpaceVector();
+
+    /**
+     * \returns The vector that the system \p matrix acts on
+     */
+    const NumericVector<Number> & operator*() const { return *_vector; }
+
+  private:
+    /// The restricted vector if this object owns it, and null if it refers to a full vector
+    std::unique_ptr<NumericVector<Number>> _restricted;
+
+    /// The vector that the system matrix acts on: either the full vector or \p _restricted
+    const NumericVector<Number> * _vector;
+  };
+
+  /**
+   * \returns A primal vector that can serve as an operand to the system \p matrix, e.g. for
+   * \p matrix->vector_mult().
+   *
+   * If \p DofMap::reduced_space() is null, the matrix acts on the full space, and the result
+   * refers to \p x. Otherwise the matrix acts on the reduced space only, and the result owns
+   * \f$ R x \f$, the retained entries of \p x.
+   */
+  ReducedSpaceVector reduced_space_vector(const NumericVector<Number> & x) const;
+
+  /**
+   * \returns \f$ R x \f$, the retained entries of the primal vector \p x, as a new vector on the
+   * reduced space \p DofMap::reduced_space(). Requires a non-null reduced space
+   */
+  std::unique_ptr<NumericVector<Number>>
+  restrict_to_reduced_space(const NumericVector<Number> & x) const;
+
+  /**
+   * Attaches the static condensation preconditioner to the solvers of this system. Called when
+   * static condensation is created and when \p clear() rebuilds the system matrix. The \p
+   * ImplicitSystem constructor can create static condensation before a derived class builds its
+   * solvers, so derived constructors call this too
+   */
+  virtual void attach_static_condensation_preconditioner() {}
 
 private:
   /**
@@ -355,7 +473,7 @@ private:
   /**
    * The system matrix for static condensation problems
    */
-   StaticCondensation * _sc_system_matrix;
+   StaticCondensation * _sc_system_matrix = nullptr;
 };
 
 inline

@@ -22,6 +22,7 @@
 #include "libmesh/equation_systems.h"
 #include "libmesh/implicit_system.h"
 #include "libmesh/int_range.h"
+#include "libmesh/libmesh.h"
 #include "libmesh/libmesh_logging.h"
 #include "libmesh/linear_solver.h"
 #include "libmesh/mesh_base.h"
@@ -36,6 +37,8 @@
 #include "libmesh/static_condensation.h"
 #include "libmesh/static_condensation_preconditioner.h"
 #include "libmesh/nonlinear_solver.h"
+#include "libmesh/diff_solver.h"
+#include "libmesh/constraint_elimination_dof_map.h"
 
 namespace libMesh
 {
@@ -48,8 +51,12 @@ ImplicitSystem::ImplicitSystem (EquationSystems & es,
   matrix            (nullptr),
   zero_out_matrix_and_rhs(true)
 {
-  if (this->has_static_condensation())
-    this->create_static_condensation_system_matrix();
+  if (libMesh::on_command_line("--static-condensation") ||
+      libMesh::on_command_line("--" + name_in + "-static-condensation"))
+    this->create_static_condensation();
+  if (libMesh::on_command_line("--eliminate-constraints") ||
+      libMesh::on_command_line("--" + name_in + "-eliminate-constraints"))
+    this->create_constraint_elimination();
 }
 
 ImplicitSystem::~ImplicitSystem () = default;
@@ -63,13 +70,26 @@ void ImplicitSystem::create_static_condensation_system_matrix()
 
 void ImplicitSystem::create_static_condensation ()
 {
-  Parent::create_static_condensation();
+  this->get_dof_map().create_static_condensation(this->get_mesh(), *this);
   this->create_static_condensation_system_matrix();
+  this->attach_static_condensation_preconditioner();
+}
+
+void ImplicitSystem::create_constraint_elimination()
+{
+  this->get_dof_map().create_constraint_elimination(this->get_mesh(), *this);
+
+  // The ExplicitSystem constructor adds rhs before any constraint elimination exists
+  this->rebuild_dual_vectors();
+  this->add_system_rhs();
 }
 
 template <typename T>
-void ImplicitSystem::setup_static_condensation_preconditioner(T & solver)
+void ImplicitSystem::setup_static_condensation_preconditioner(T & solver) const
 {
+  // A statically condensed system matrix stores element matrices and has no matrix-vector product.
+  // Its action is an exact solve: condense, solve the condensed system, and back-substitute. The
+  // solver applies that solve as its preconditioner
   libmesh_assert(_sc_system_matrix);
   solver.attach_preconditioner(&_sc_system_matrix->get_preconditioner());
 }
@@ -86,7 +106,10 @@ void ImplicitSystem::clear ()
 
   // But our "basic" state may still have a StaticCondensation
   if (this->has_static_condensation())
-    this->create_static_condensation_system_matrix();
+    {
+      this->create_static_condensation_system_matrix();
+      this->attach_static_condensation_preconditioner();
+    }
 }
 
 
@@ -160,8 +183,6 @@ ImplicitSystem::sensitivity_solve (const ParameterVector & parameters_vec)
 
   // Our iteration counts and residuals will be sums of the individual
   // results
-  std::pair<unsigned int, Real> solver_params =
-    this->get_linear_solve_parameters();
   std::pair<unsigned int, Real> totalrval = std::make_pair(0,0.0);
 
   // Solve the linear system.
@@ -169,23 +190,17 @@ ImplicitSystem::sensitivity_solve (const ParameterVector & parameters_vec)
   for (auto p : make_range(parameters_vec.size()))
     {
       std::pair<unsigned int, Real> rval =
-        solver->solve (*matrix, pc,
-                       this->add_sensitivity_solution(p),
-                       this->get_sensitivity_rhs(p),
-                       double(solver_params.second),
-                       solver_params.first);
+        this->solve_linear_system(*solver,
+                                  this->add_sensitivity_solution(p),
+                                  this->get_sensitivity_rhs(p),
+                                  LinearOperator::PRIMAL,
+                                  SolutionConstraints::HOMOGENEOUS,
+                                  /*enforce_exactly=*/true,
+                                  pc);
 
       totalrval.first  += rval.first;
       totalrval.second += rval.second;
     }
-
-  // The linear solver may not have fit our constraints exactly
-#ifdef LIBMESH_ENABLE_CONSTRAINTS
-  for (auto p : make_range(parameters_vec.size()))
-    this->get_dof_map().enforce_constraints_exactly
-      (*this, &this->get_sensitivity_solution(p),
-       /* homogeneous = */ true);
-#endif
 
   return totalrval;
 }
@@ -213,30 +228,26 @@ ImplicitSystem::adjoint_solve (const QoISet & qoi_indices)
 
   // Our iteration counts and residuals will be sums of the individual
   // results
-  std::pair<unsigned int, Real> solver_params =
-    this->get_linear_solve_parameters();
   std::pair<unsigned int, Real> totalrval = std::make_pair(0,0.0);
 
   for (auto i : make_range(this->n_qois()))
     if (qoi_indices.has_index(i))
       {
         const std::pair<unsigned int, Real> rval =
-          solver->adjoint_solve (*matrix, this->add_adjoint_solution(i),
-                                 this->get_adjoint_rhs(i),
-                                 double(solver_params.second),
-                                 solver_params.first);
+          this->solve_linear_system(*solver,
+                                    this->add_adjoint_solution(i),
+                                    this->get_adjoint_rhs(i),
+                                    LinearOperator::ADJOINT,
+                                    SolutionConstraints::ADJOINT,
+                                    /*enforce_exactly=*/true,
+                                    /*pc=*/nullptr,
+                                    /*tol=*/std::nullopt,
+                                    /*m_its=*/std::nullopt,
+                                    /*qoi=*/i);
 
         totalrval.first  += rval.first;
         totalrval.second += rval.second;
       }
-
-  // The linear solver may not have fit our constraints exactly
-#ifdef LIBMESH_ENABLE_CONSTRAINTS
-  for (auto i : make_range(this->n_qois()))
-    if (qoi_indices.has_index(i))
-      this->get_dof_map().enforce_adjoint_constraints_exactly
-        (this->get_adjoint_solution(i), i);
-#endif
 
   return totalrval;
 }
@@ -314,7 +325,9 @@ ImplicitSystem::weighted_sensitivity_adjoint_solve (const ParameterVector & para
       {
         this->get_adjoint_rhs(i).close();
         *(temprhs[i]) -= this->get_adjoint_rhs(i);
-        this->matrix->vector_mult_add(*(temprhs[i]), this->get_adjoint_solution(i));
+        // Under constraint elimination z = C R z, so A_r^T R z = C^T A^T z
+        this->matrix->vector_mult_add(*(temprhs[i]),
+                                      *this->reduced_space_vector(this->get_adjoint_solution(i)));
         *(temprhs[i]) *= -1.0;
       }
 
@@ -334,7 +347,8 @@ ImplicitSystem::weighted_sensitivity_adjoint_solve (const ParameterVector & para
       {
         this->get_adjoint_rhs(i).close();
         *(temprhs[i]) -= this->get_adjoint_rhs(i);
-        this->matrix->vector_mult_add(*(temprhs[i]), this->get_adjoint_solution(i));
+        this->matrix->vector_mult_add(*(temprhs[i]),
+                                      *this->reduced_space_vector(this->get_adjoint_solution(i)));
         *(temprhs[i]) /= (2.0*delta_p);
       }
 
@@ -358,31 +372,22 @@ ImplicitSystem::weighted_sensitivity_adjoint_solve (const ParameterVector & para
 
   // Our iteration counts and residuals will be sums of the individual
   // results
-  std::pair<unsigned int, Real> solver_params =
-    this->get_linear_solve_parameters();
   std::pair<unsigned int, Real> totalrval = std::make_pair(0,0.0);
 
   for (auto i : make_range(this->n_qois()))
     if (qoi_indices.has_index(i))
       {
         const std::pair<unsigned int, Real> rval =
-          solver->solve (*matrix, this->add_weighted_sensitivity_adjoint_solution(i),
-                         *(temprhs[i]),
-                         double(solver_params.second),
-                         solver_params.first);
+          this->solve_linear_system(*solver,
+                                    this->add_weighted_sensitivity_adjoint_solution(i),
+                                    *(temprhs[i]),
+                                    LinearOperator::PRIMAL,
+                                    SolutionConstraints::HOMOGENEOUS,
+                                    /*enforce_exactly=*/true);
 
         totalrval.first  += rval.first;
         totalrval.second += rval.second;
       }
-
-  // The linear solver may not have fit our constraints exactly
-#ifdef LIBMESH_ENABLE_CONSTRAINTS
-  for (auto i : make_range(this->n_qois()))
-    if (qoi_indices.has_index(i))
-      this->get_dof_map().enforce_constraints_exactly
-        (*this, &this->get_weighted_sensitivity_adjoint_solution(i),
-         /* homogeneous = */ true);
-#endif
 
   return totalrval;
 }
@@ -450,23 +455,12 @@ ImplicitSystem::weighted_sensitivity_solve (const ParameterVector & parameters_i
   // The weighted sensitivity problem is linear
   LinearSolver<Number> * solver = this->get_linear_solver();
 
-  std::pair<unsigned int, Real> solver_params =
-    this->get_linear_solve_parameters();
-
-  const std::pair<unsigned int, Real> rval =
-    solver->solve (*matrix, this->add_weighted_sensitivity_solution(),
-                   *temprhs,
-                   double(solver_params.second),
-                   solver_params.first);
-
-  // The linear solver may not have fit our constraints exactly
-#ifdef LIBMESH_ENABLE_CONSTRAINTS
-  this->get_dof_map().enforce_constraints_exactly
-    (*this, &this->get_weighted_sensitivity_solution(),
-     /* homogeneous = */ true);
-#endif
-
-  return rval;
+  return this->solve_linear_system(*solver,
+                                   this->add_weighted_sensitivity_solution(),
+                                   *temprhs,
+                                   LinearOperator::PRIMAL,
+                                   SolutionConstraints::HOMOGENEOUS,
+                                   /*enforce_exactly=*/true);
 }
 
 
@@ -612,8 +606,12 @@ void ImplicitSystem::adjoint_qoi_parameter_sensitivity (const QoISet & qoi_indic
 
       for (unsigned int i=0; i != Nq; ++i)
         if (qoi_indices.has_index(i))
-          sensitivities[i][j] = partialq_partialp[i] +
-            neg_partialR_partialp.dot(this->get_adjoint_solution(i));
+          {
+            // Under constraint elimination z = C R z, so (C^T F) . R z = F . z
+            sensitivities[i][j] = partialq_partialp[i] +
+              neg_partialR_partialp.dot(
+                  *this->reduced_space_vector(this->get_adjoint_solution(i)));
+          }
     }
 
   // All parameters_vec have been reset.
@@ -628,6 +626,11 @@ void ImplicitSystem::forward_qoi_parameter_sensitivity (const QoISet & qoi_indic
                                                         const ParameterVector & parameters_in,
                                                         SensitivityData & sensitivities)
 {
+  // This function assembles unconstrained QoI derivatives, which have no reduced form
+  if (this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "forward_qoi_parameter_sensitivity does not support constraint elimination");
+
   ParameterVector & parameters_vec =
     const_cast<ParameterVector &>(parameters_in);
 
@@ -719,6 +722,11 @@ void ImplicitSystem::qoi_parameter_hessian_vector_product (const QoISet & qoi_in
                                                            const ParameterVector & vector,
                                                            SensitivityData & sensitivities)
 {
+  // This function assembles unconstrained QoI derivatives, which have no reduced form
+  if (this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "qoi_parameter_hessian_vector_product does not support constraint elimination");
+
   // We currently get partial derivatives via finite differencing
   const Real delta_p = TOLERANCE;
 
@@ -923,6 +931,10 @@ void ImplicitSystem::qoi_parameter_hessian (const QoISet & qoi_indices,
                                             const ParameterVector & parameters_in,
                                             SensitivityData & sensitivities)
 {
+  // This function assembles unconstrained QoI derivatives, which have no reduced form
+  if (this->has_constraint_elimination())
+    libmesh_not_implemented_msg("qoi_parameter_hessian does not support constraint elimination");
+
   // We currently get partial derivatives via finite differencing
   const Real delta_p = TOLERANCE;
 
@@ -1222,6 +1234,9 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
 
   linear_solver = LinearSolver<Number>::build(this->comm());
 
+  if (this->has_static_condensation())
+    this->setup_static_condensation_preconditioner(*linear_solver);
+
   if (this->prefix_with_name())
     linear_solver->init(this->prefix().c_str());
   else
@@ -1230,6 +1245,121 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
   linear_solver->init_systems(*this);
 
   return linear_solver.get();
+}
+
+
+
+std::pair<unsigned int, Real>
+ImplicitSystem::solve_linear_system(LinearSolver<Number> & solver,
+                                    NumericVector<Number> & x,
+                                    NumericVector<Number> & b,
+                                    const LinearOperator op,
+                                    const SolutionConstraints constraints,
+                                    const bool enforce_exactly,
+                                    SparseMatrix<Number> * const pc,
+                                    std::optional<double> tol,
+                                    std::optional<unsigned int> m_its,
+                                    const std::optional<unsigned int> qoi)
+{
+  // A solve with the adjoint operator finds an adjoint solution, which satisfies the adjoint
+  // constraints of quantity of interest qoi
+  libmesh_assert_equal_to(op == LinearOperator::ADJOINT,
+                          constraints == SolutionConstraints::ADJOINT);
+  libmesh_assert_equal_to(constraints == SolutionConstraints::ADJOINT, qoi.has_value());
+
+  if (!tol || !m_its)
+    {
+      const std::pair<unsigned int, Real> params = this->get_linear_solve_parameters();
+      if (!tol)
+        tol = double(params.second);
+      if (!m_its)
+        m_its = params.first;
+    }
+  auto solve = [&](NumericVector<Number> & sol)
+  {
+    if (op == LinearOperator::ADJOINT)
+      return solver.adjoint_solve(*matrix, sol, b, tol, m_its);
+    return solver.solve(*matrix, pc, sol, b, tol, m_its);
+  };
+
+  const DofMap & dof_map = this->get_dof_map();
+  if (this->has_constraint_elimination())
+    {
+      const auto y = this->restrict_to_reduced_space(x);
+      const auto rval = solve(*y);
+      const auto & reduced_map = dof_map.get_constraint_elimination();
+      if (constraints == SolutionConstraints::ADJOINT)
+        {
+          // The constrained entries of x are overwritten with C y + h_q, so their prior values do
+          // not matter
+          reduced_map.prolong_retained(*y, x);
+          dof_map.enforce_adjoint_constraints_exactly(x, *qoi);
+        }
+      else
+        reduced_map.prolong(
+            *y, x, /*homogeneous=*/constraints == SolutionConstraints::HOMOGENEOUS);
+      return rval;
+    }
+
+  const auto rval = solve(x);
+
+  // The linear solver may not have fit our constraints exactly
+  if (enforce_exactly)
+    {
+      if (constraints == SolutionConstraints::ADJOINT)
+        dof_map.enforce_adjoint_constraints_exactly(x, *qoi);
+      else
+        dof_map.enforce_constraints_exactly(
+            *this, &x, /*homogeneous=*/constraints == SolutionConstraints::HOMOGENEOUS);
+    }
+
+  return rval;
+}
+
+
+
+ImplicitSystem::ReducedSpaceVector::ReducedSpaceVector(const NumericVector<Number> & full)
+  : _vector(&full)
+{
+}
+
+
+
+ImplicitSystem::ReducedSpaceVector::ReducedSpaceVector(
+    std::unique_ptr<NumericVector<Number>> restricted)
+  : _restricted(std::move(restricted)), _vector(_restricted.get())
+{
+}
+
+
+
+ImplicitSystem::ReducedSpaceVector::ReducedSpaceVector(ReducedSpaceVector &&) = default;
+
+
+
+ImplicitSystem::ReducedSpaceVector::~ReducedSpaceVector() = default;
+
+
+
+ImplicitSystem::ReducedSpaceVector
+ImplicitSystem::reduced_space_vector(const NumericVector<Number> & x) const
+{
+  if (!this->get_dof_map().reduced_space())
+    return ReducedSpaceVector(x);
+  return ReducedSpaceVector(this->restrict_to_reduced_space(x));
+}
+
+
+
+std::unique_ptr<NumericVector<Number>>
+ImplicitSystem::restrict_to_reduced_space(const NumericVector<Number> & x) const
+{
+  const ReducedDofMap * const reduced_space = this->get_dof_map().reduced_space();
+  libmesh_assert(reduced_space);
+  auto y = reduced_space->build_vector();
+  reduced_space->init_vector(*y);
+  reduced_space->restrict_vector(x, *y);
+  return y;
 }
 
 
@@ -1264,6 +1394,10 @@ SparseMatrix<Number> & ImplicitSystem::get_system_matrix()
   return *matrix;
 }
 
-template void ImplicitSystem::setup_static_condensation_preconditioner(LinearSolver<Number> & solver);
-template void ImplicitSystem::setup_static_condensation_preconditioner(NonlinearSolver<Number> & solver);
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(LinearSolver<Number> & solver) const;
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(NonlinearSolver<Number> & solver) const;
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(DiffSolver & solver) const;
 } // namespace libMesh

@@ -1082,9 +1082,9 @@ public:
   /**
    * \returns A reference to one of the system's adjoint rhs
    * vectors, by default the one corresponding to the first qoi.
-   * Creates the vector if it doesn't already exist.
+   * Creates the vector with parallel type \p type if it doesn't already exist.
    */
-  NumericVector<Number> & add_adjoint_rhs(unsigned int i=0);
+  NumericVector<Number> & add_adjoint_rhs(unsigned int i=0, ParallelType type = PARALLEL);
 
   /**
    * \returns A reference to one of the system's adjoint rhs
@@ -2006,7 +2006,10 @@ public:
   const std::string & options_prefix() const { return _options_prefix; }
 
   /**
-   * Request that static condensation be performed for this system
+   * Request that static condensation be performed for this system. Systems derived from \p
+   * ImplicitSystem support it, and other systems throw an error. The command-line option
+   * \p --<name>-static-condensation requests it for the system named \p <name>, and
+   * \p --static-condensation requests it for every \p ImplicitSystem
    */
    virtual void create_static_condensation();
 
@@ -2014,6 +2017,22 @@ public:
     * @returns Whether this system will be statically condensed
     */
    bool has_static_condensation() const;
+
+  /**
+   * Eliminate constrained degrees of freedom from this system's matrices and from the solve, so
+   * that every remaining row is an equation in the unconstrained degrees of freedom. Call before
+   * \p init(). Systems derived from \p ImplicitSystem support it, and other systems throw an
+   * error. The command-line option \p --<name>-eliminate-constraints requests it for the system
+   * named \p <name>, and \p --eliminate-constraints requests it for every \p ImplicitSystem.
+   * Dual vectors such as \p rhs then become \p ReducedVector objects, so pointers to them taken
+   * before this call are invalid
+   */
+  virtual void create_constraint_elimination();
+
+  /**
+   * Whether this system eliminates constrained degrees of freedom
+   */
+  bool has_constraint_elimination() const;
 
   /*
    * If we have e.g. a element space constrained by spline values, we
@@ -2084,7 +2103,82 @@ protected:
    */
   virtual bool condense_constrained_dofs() const { return false; }
 
+  /**
+   * Adds the dual vector \p vec_name without projections, or returns it if it exists. A dual
+   * vector holds assembled quantities that pair with the solution, such as a right-hand side. It
+   * is a \p ReducedVector if \p DofMap::reduced_space() is not null
+   */
+  NumericVector<Number> & add_dual_vector(std::string_view vec_name,
+                                          ParallelType type = PARALLEL);
+
+  /**
+   * Rebuilds the dual vectors added before the space of dual vectors changed, e.g. by
+   * \p create_constraint_elimination(). Call before \p init()
+   */
+  void rebuild_dual_vectors();
+
 private:
+  /**
+   * \returns A new vector \p vec_name of type \p type with an appropriate layout for its space:
+   * \p DofMap::reduced_space() for a dual vector if it is not null, full otherwise. The vector
+   * has this system's options prefix
+   */
+  std::unique_ptr<NumericVector<Number>> build_vector(std::string_view vec_name,
+                                                      ParallelType type) const;
+
+  /**
+   * \returns Whether \p vec_name is a dual vector and \p DofMap::reduced_space() is not null
+   */
+  bool vector_is_reduced(std::string_view vec_name) const;
+
+  /**
+   * Initializes \p vec, the storage for vector \p vec_name, with appropriate layout (full/reduced)
+   * and parallel type
+   */
+  void init_vector(std::string_view vec_name, NumericVector<Number> & vec) const;
+
+  /**
+   * A vector that system I/O reads or writes with full degree of freedom indices. For a vector on
+   * the full space, it refers to that vector. For a \p ReducedVector, it owns the zero embedding
+   * of that vector on the full space. \p V is \p const \p NumericVector<Number> for writing and
+   * \p NumericVector<Number> for reading. Construction is collective
+   */
+  template <typename V>
+  class IOVector
+  {
+  public:
+    /**
+     * Refers to \p vec, or owns the zero embedding of \p vec if it is a \p ReducedVector
+     */
+    IOVector(const System & sys, V & vec);
+
+    /**
+     * \returns The vector to read or write with full degree of freedom indices
+     */
+    V & vector() const { return _embedding ? *_embedding : _vec; }
+
+    /**
+     * Sets the vector this object was built from to the values read into this object. A
+     * \p ReducedVector gets the restriction of the embedding. Collective
+     */
+    void finish_read() const;
+
+  private:
+    /// The vector this object was built from
+    V & _vec;
+
+    /// The zero embedding of a \p ReducedVector, or null for a vector on the full space
+    std::unique_ptr<NumericVector<Number>> _embedding;
+  };
+
+  /**
+   * \returns A null pointer if \p vec is not a \p ReducedVector. If \p vec is a \p ReducedVector,
+   * we instead return a new parallel vector on the parent space that holds the zero embedding of
+   * \p vec. This method is collective
+   */
+  std::unique_ptr<NumericVector<Number>>
+  parent_space_vector(const NumericVector<Number> & vec) const;
+
   /**
    * Helper function to keep DofMap forward declarable in system.h
    */
@@ -2296,6 +2390,11 @@ private:
    * using adjoint constraints/BCs, -1 if primal
    */
   std::map<std::string, int, std::less<>> _vector_is_adjoint;
+
+  /**
+   * The names of the dual vectors, see \p add_dual_vector()
+   */
+  std::set<std::string, std::less<>> _dual_vectors;
 
   /**
    * Some systems need an arbitrary number of matrices.
