@@ -40,7 +40,7 @@ public:
    * \p exact_constraint_enforcement is read at every evaluation; it may change after
    * construction so we take it as a reference
    */
-  PetscIdentityReduction(NonlinearImplicitSystem & sys, const bool & exact_constraint_enforcement);
+  PetscIdentityReduction(ImplicitSystem & sys, const bool & exact_constraint_enforcement);
 
   virtual numeric_index_type n_local_dofs() const override;
   virtual numeric_index_type n_dofs() const override;

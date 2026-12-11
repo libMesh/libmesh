@@ -35,7 +35,7 @@
 #include "libmesh/mesh_base.h"
 #include "libmesh/null_output_iterator.h"
 #include "libmesh/mesh_tools.h" // for libmesh_assert_valid_boundary_ids()
-#include "libmesh/nonlinear_implicit_system.h"
+#include "libmesh/implicit_system.h"
 #include "libmesh/numeric_vector.h" // for enforce_constraints_exactly()
 #include "libmesh/parallel_algebra.h"
 #include "libmesh/parallel_elem.h"
@@ -3286,7 +3286,7 @@ void DofMap::enforce_constraints_exactly (const System & system,
   v->close();
 }
 
-void DofMap::enforce_constraints_on_residual (const NonlinearImplicitSystem & system,
+void DofMap::enforce_constraints_on_residual (const ImplicitSystem & system,
                                               NumericVector<Number> * rhs,
                                               NumericVector<Number> const * solution,
                                               bool homogeneous) const
@@ -3342,7 +3342,7 @@ void DofMap::enforce_constraints_on_residual (const NonlinearImplicitSystem & sy
     }
 }
 
-void DofMap::enforce_constraints_on_jacobian (const NonlinearImplicitSystem & system,
+void DofMap::enforce_constraints_on_jacobian (const ImplicitSystem & system,
                                               SparseMatrix<Number> * jac) const
 {
   parallel_object_only();

@@ -21,7 +21,7 @@
 
 #include "libmesh/petsc_identity_reduction.h"
 #include "libmesh/dof_map.h"
-#include "libmesh/nonlinear_implicit_system.h"
+#include "libmesh/implicit_system.h"
 #include "libmesh/petsc_matrix_base.h"
 #include "libmesh/petsc_vector.h"
 
@@ -32,7 +32,7 @@ namespace libMesh
 // PetscIdentityReduction
 
 template <typename T>
-PetscIdentityReduction<T>::PetscIdentityReduction(NonlinearImplicitSystem & sys,
+PetscIdentityReduction<T>::PetscIdentityReduction(ImplicitSystem & sys,
                                                   const bool & exact_constraint_enforcement)
   : PetscSolveReduction<T>(sys), _exact_constraint_enforcement(exact_constraint_enforcement)
 {
@@ -71,7 +71,7 @@ void PetscIdentityReduction<T>::begin_solve(PetscVector<T> & x, PetscVector<T> &
 template <typename T>
 void PetscIdentityReduction<T>::prolong(Vec y)
 {
-  NonlinearImplicitSystem & sys = this->_sys;
+  ImplicitSystem & sys = this->_sys;
   PetscVector<T> & X_sys = *cast_ptr<PetscVector<T> *>(sys.solution.get());
   PetscVector<T> X_global(y, sys.comm());
 
@@ -122,7 +122,7 @@ template <typename T>
 void PetscIdentityReduction<T>::residual(
     Vec y, Vec r, const typename PetscSolveReduction<T>::AssembleResidual & assemble)
 {
-  NonlinearImplicitSystem & sys = this->_sys;
+  ImplicitSystem & sys = this->_sys;
   this->prolong(y);
 
   PetscVector<T> R(r, sys.comm());

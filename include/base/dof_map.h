@@ -68,7 +68,7 @@ class MeshBase;
 class PeriodicBoundaryBase;
 class PeriodicBoundaries;
 class System;
-class NonlinearImplicitSystem;
+class ImplicitSystem;
 class StaticCondensationDofMap;
 class ReducedDofMap;
 class ConstraintEliminationDofMap;
@@ -1574,12 +1574,12 @@ public:
   void enforce_adjoint_constraints_exactly (NumericVector<Number> & v,
                                             unsigned int q) const;
 
-  void enforce_constraints_on_residual (const NonlinearImplicitSystem & system,
+  void enforce_constraints_on_residual (const ImplicitSystem & system,
                                         NumericVector<Number> * rhs,
                                         NumericVector<Number> const * solution,
                                         bool homogeneous = true) const;
 
-  void enforce_constraints_on_jacobian (const NonlinearImplicitSystem & system,
+  void enforce_constraints_on_jacobian (const ImplicitSystem & system,
                                         SparseMatrix<Number> * jac) const;
 
 #ifdef LIBMESH_ENABLE_PERIODIC
@@ -2628,13 +2628,13 @@ inline void DofMap::enforce_adjoint_constraints_exactly (NumericVector<Number> &
 
 
 inline void DofMap::enforce_constraints_on_residual
-  (const NonlinearImplicitSystem &,
+  (const ImplicitSystem &,
    NumericVector<Number> *,
    NumericVector<Number> const *,
    bool) const {}
 
 inline void DofMap::enforce_constraints_on_jacobian
-  (const NonlinearImplicitSystem &,
+  (const ImplicitSystem &,
    SparseMatrix<Number> *) const {}
 
 #endif // LIBMESH_ENABLE_CONSTRAINTS
