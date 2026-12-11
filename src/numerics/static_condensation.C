@@ -285,7 +285,6 @@ bool StaticCondensation::parent_eliminates(const dof_id_type full_i, const dof_i
 
 void StaticCondensation::set_current_elem(const Elem & elem)
 {
-  libmesh_assert(!Threads::in_threads || libMesh::n_threads() == 1);
   _current_matrix_data = &libmesh_map_find(_elem_to_matrix_data, elem.id());
   _current_dof_data = &libmesh_map_find(_reduced_dof_map._elem_to_dof_data, elem.id());
 }
