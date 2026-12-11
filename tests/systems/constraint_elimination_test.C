@@ -8,22 +8,31 @@
 #include <libmesh/elem.h>
 #include <libmesh/equation_systems.h>
 #include <libmesh/fe.h>
+#include <libmesh/fem_context.h>
+#include <libmesh/fem_system.h>
+#include <libmesh/libmesh_exceptions.h>
 #include <libmesh/linear_implicit_system.h>
 #include <libmesh/mesh.h>
 #include <libmesh/mesh_generation.h>
 #include <libmesh/mesh_refinement.h>
+#include <libmesh/newmark_system.h>
 #include <libmesh/nonlinear_implicit_system.h>
 #include <libmesh/nonlinear_solver.h>
 #include <libmesh/numeric_vector.h>
+#include <libmesh/parameter_vector.h>
 #include <libmesh/periodic_boundary.h>
 #include <libmesh/point_locator_base.h>
 #include <libmesh/petsc_matrix.h>
+#include <libmesh/qoi_set.h>
 #include <libmesh/quadrature_gauss.h>
 #include <libmesh/reduced_sparse_matrix.h>
 #include <libmesh/reduced_vector.h>
+#include <libmesh/sensitivity_data.h>
 #include <libmesh/static_condensation.h>
 #include <libmesh/static_condensation_dof_map.h>
+#include <libmesh/steady_solver.h>
 
+#include <initializer_list>
 #include <regex>
 #include <set>
 #include <tuple>
@@ -39,6 +48,15 @@ using namespace libMesh;
 
 namespace
 {
+/**
+ * An affine function, whose nodal interpolant does not depend on the degree of freedom numbering
+ */
+Number
+affine_function(const Point & p, const Parameters &, const std::string &, const std::string &)
+{
+  return 1. + p(0) + 2. * p(1);
+}
+
 /**
  * Residual and Jacobian of -div((1 + u^2) grad u) + u_x = 1, a nonlinear problem whose Newton
  * iterates pass through states that violate no constraint only if the solver forms C y + h
@@ -338,6 +356,134 @@ void assemble_load(const System & sys, NumericVector<Number> & vec)
     }
   vec.close();
 }
+
+/**
+ * Assembles the linear problem -div(grad u) + u_x = 1 with heterogeneous constraints, and the
+ * derivative of the quantity of interest given by the integral of u
+ */
+class LinearAdvectionDiffusion : public System::Assembly, public System::QOIDerivative
+{
+public:
+  explicit LinearAdvectionDiffusion(LinearImplicitSystem & sys) : _sys(sys) {}
+
+  virtual void assemble() override { this->assemble_into(_sys.matrix, _sys.rhs, nullptr); }
+
+  virtual void qoi_derivative(const QoISet &, bool, bool) override
+  {
+    this->assemble_into(nullptr, nullptr, &_sys.add_adjoint_rhs(0));
+  }
+
+private:
+  void assemble_into(SparseMatrix<Number> * mat,
+                     NumericVector<Number> * rhs,
+                     NumericVector<Number> * qoi_rhs)
+  {
+    const DofMap & dof_map = _sys.get_dof_map();
+    const FEType fe_type = dof_map.variable_type(0);
+    std::unique_ptr<FEBase> fe(FEBase::build(2, fe_type));
+    QGauss qrule(2, fe_type.default_quadrature_order());
+    fe->attach_quadrature_rule(&qrule);
+    const auto & JxW = fe->get_JxW();
+    const auto & phi = fe->get_phi();
+    const auto & dphi = fe->get_dphi();
+
+    std::vector<dof_id_type> dofs;
+    DenseMatrix<Number> Ke;
+    DenseVector<Number> Fe;
+    for (const Elem * elem : _sys.get_mesh().active_local_element_ptr_range())
+      {
+        dof_map.dof_indices(elem, dofs);
+        fe->reinit(elem);
+        const auto n = dofs.size();
+        Ke.resize(n, n);
+        Fe.resize(n);
+        for (const auto qp : index_range(JxW))
+          for (const auto i : make_range(n))
+            {
+              Fe(i) += JxW[qp] * phi[i][qp];
+              for (const auto j : make_range(n))
+                Ke(i, j) += JxW[qp] * (dphi[j][qp] * dphi[i][qp] + dphi[j][qp](0) * phi[i][qp]);
+            }
+        if (qoi_rhs)
+          {
+            dof_map.constrain_element_vector(Fe, dofs, false);
+            qoi_rhs->add_vector(Fe, dofs);
+          }
+        else
+          {
+            // The asymmetric constraint rows give the constrained values in the full solve and
+            // are dropped in the reduced solve
+            dof_map.heterogenously_constrain_element_matrix_and_vector(Ke, Fe, dofs);
+            mat->add_matrix(Ke, dofs);
+            rhs->add_vector(Fe, dofs);
+          }
+      }
+  }
+
+  LinearImplicitSystem & _sys;
+};
+
+/**
+ * The steady nonlinear problem -div((1 + u^2) grad u) + u_x = 1 as an FEMSystem with a single
+ * variable u
+ */
+class NonlinearDiffusionFEMSystem : public FEMSystem
+{
+public:
+  NonlinearDiffusionFEMSystem(EquationSystems & es, const std::string & name, unsigned int number)
+    : FEMSystem(es, name, number)
+  {
+  }
+
+  virtual void init_context(DiffContext & context) override
+  {
+    FEMContext & c = cast_ref<FEMContext &>(context);
+    FEBase * fe;
+    c.get_element_fe(_u, fe);
+    fe->get_JxW();
+    fe->get_phi();
+    fe->get_dphi();
+
+    // FEMSystem reinitializes the side FE on boundary sides, which have no terms here
+    FEBase * side_fe;
+    c.get_side_fe(_u, side_fe);
+    side_fe->get_nothing();
+  }
+
+  virtual bool element_time_derivative(bool request_jacobian, DiffContext & context) override
+  {
+    FEMContext & c = cast_ref<FEMContext &>(context);
+    FEBase * fe;
+    c.get_element_fe(_u, fe);
+    const auto & JxW = fe->get_JxW();
+    const auto & phi = fe->get_phi();
+    const auto & dphi = fe->get_dphi();
+    auto & F = c.get_elem_residual(_u);
+    auto & K = c.get_elem_jacobian(_u, _u);
+    const auto n = c.n_dof_indices(_u);
+    for (const auto qp : index_range(JxW))
+      {
+        const Number u = c.interior_value(_u, qp);
+        const Gradient grad_u = c.interior_gradient(_u, qp);
+        const Number k = 1. + u * u;
+        for (const auto i : make_range(n))
+          {
+            F(i) += JxW[qp] * (k * grad_u * dphi[i][qp] + (grad_u(0) - 1.) * phi[i][qp]);
+            if (request_jacobian)
+              for (const auto j : make_range(n))
+                K(i, j) += c.get_elem_solution_derivative() * JxW[qp] *
+                           (k * dphi[j][qp] * dphi[i][qp] +
+                            2. * u * phi[j][qp] * (grad_u * dphi[i][qp]) +
+                            dphi[j][qp](0) * phi[i][qp]);
+          }
+      }
+    return request_jacobian;
+  }
+
+private:
+  /// The only variable
+  static constexpr unsigned int _u = 0;
+};
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -347,6 +493,12 @@ public:
 
   CPPUNIT_TEST(testReducedOperator);
   CPPUNIT_TEST(testReducedVector);
+  CPPUNIT_TEST(testDualVectorTypes);
+  CPPUNIT_TEST(testDualVectorIO);
+#ifdef LIBMESH_ENABLE_EXCEPTIONS
+  CPPUNIT_TEST(testUnsupportedOperations);
+#endif
+  CPPUNIT_TEST(testReducedLinearSolve);
   CPPUNIT_TEST(testReducedSolve);
   CPPUNIT_TEST(testCrossVariableConstraintDofs);
   CPPUNIT_TEST(testReducedBounds);
@@ -525,6 +677,286 @@ private:
     for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
       LIBMESH_ASSERT_NUMBERS_EQUAL(
           (*x)(i), dof_map.is_constrained_dof(i) ? Number(7.) : Number(1. + i), TOLERANCE * TOLERANCE);
+  }
+
+  /**
+   * Under constraint elimination, dual vectors are \p ReducedVector objects on the reduced space,
+   * before and after the mesh changes, and every other vector stays on the full space
+   */
+  void testDualVectorTypes()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD4);
+
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<LinearImplicitSystem>("sys");
+    // rhs and this dual vector exist before the elimination does
+    sys.add_sensitivity_rhs(0);
+    sys.create_constraint_elimination();
+    const auto u = sys.add_variable("u", FIRST, LAGRANGE);
+    sys.get_dof_map().add_dirichlet_boundary(
+        DirichletBoundary({3}, {u}, ConstFunction<Number>(1.)));
+    sys.add_adjoint_rhs(0, GHOSTED);
+    sys.add_vector("full", false);
+    sys.add_sensitivity_solution(0);
+    es.init();
+    // A dual vector added after init() should be initialized on the reduced space
+    sys.add_adjoint_rhs(1);
+
+    const DofMap & dof_map = sys.get_dof_map();
+    CPPUNIT_ASSERT(dof_map.n_constrained_dofs() > 0);
+
+    const auto check = [&sys, &dof_map]() {
+      const auto & reduced_map = dof_map.get_constraint_elimination();
+      for (const NumericVector<Number> * vec :
+           std::initializer_list<const NumericVector<Number> *>{sys.rhs,
+                                                                &sys.get_sensitivity_rhs(0),
+                                                                &sys.get_adjoint_rhs(0),
+                                                                &sys.get_adjoint_rhs(1)})
+        {
+          const auto * const reduced = dynamic_cast<const ReducedVector<Number> *>(vec);
+          CPPUNIT_ASSERT(reduced);
+          CPPUNIT_ASSERT(&reduced_map == &reduced->reduced_dof_map());
+          CPPUNIT_ASSERT_EQUAL(numeric_index_type(reduced_map.n_dofs()), vec->size());
+          CPPUNIT_ASSERT_EQUAL(numeric_index_type(reduced_map.n_local_dofs()), vec->local_size());
+        }
+      CPPUNIT_ASSERT(&sys.get_vector("RHS Vector") == sys.rhs);
+      if (sys.n_processors() > 1)
+        CPPUNIT_ASSERT_EQUAL(GHOSTED, sys.get_adjoint_rhs(0).type());
+
+      for (const NumericVector<Number> * vec :
+           std::initializer_list<const NumericVector<Number> *>{sys.solution.get(),
+                                                                &sys.get_vector("full"),
+                                                                &sys.get_sensitivity_solution(0)})
+        {
+          CPPUNIT_ASSERT(!dynamic_cast<const ReducedVector<Number> *>(vec));
+          CPPUNIT_ASSERT_EQUAL(numeric_index_type(dof_map.n_dofs()), vec->size());
+        }
+    };
+    check();
+
+    // Refinement changes both spaces, so every vector must follow its own
+    const dof_id_type old_n_dofs = dof_map.n_dofs();
+    MeshRefinement(mesh).uniformly_refine(1);
+    es.reinit();
+    CPPUNIT_ASSERT(dof_map.n_dofs() > old_n_dofs);
+    check();
+  }
+
+  /**
+   * Writes the solution and the additional vectors of a system with constraint elimination, in
+   * serial and in parallel files, and reads them into a new system on the same mesh. Parallel
+   * files require the partition of the written mesh. A dual vector is written as its zero
+   * embedding in the full space, and it is restricted when it is read
+   */
+  void testDualVectorIO()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD4);
+
+    for (const unsigned int parallel_files : {0u, unsigned(EquationSystems::WRITE_PARALLEL_FILES)})
+      {
+        const std::string es_file = "constraint_elimination_io.xda";
+        const auto add_system = [](EquationSystems & es) -> LinearImplicitSystem & {
+          auto & sys = es.add_system<LinearImplicitSystem>("sys");
+          sys.create_constraint_elimination();
+          sys.get_dof_map().add_dirichlet_boundary(
+              DirichletBoundary({3}, {0}, ConstFunction<Number>(1.)));
+          return sys;
+        };
+        {
+          EquationSystems es(mesh);
+          auto & sys = add_system(es);
+          sys.add_variable("u", FIRST, LAGRANGE);
+          sys.add_adjoint_rhs(0);
+          sys.add_vector("full", false);
+          es.init();
+
+          sys.project_solution(affine_function, nullptr, es.parameters);
+          sys.get_vector("full") = *sys.solution;
+          const auto & reduced_map = sys.get_dof_map().get_constraint_elimination();
+          reduced_map.restrict_vector(*sys.solution, sys.get_adjoint_rhs(0));
+          reduced_map.restrict_vector(*sys.solution, *sys.rhs);
+          *sys.rhs *= 2.;
+
+          es.write(es_file,
+                   EquationSystems::WRITE_DATA | EquationSystems::WRITE_ADDITIONAL_DATA |
+                       parallel_files);
+        }
+
+        EquationSystems es(mesh);
+        // The constraint elimination must exist before the read initializes the system
+        auto & sys = add_system(es);
+        es.read(es_file,
+                EquationSystems::READ_HEADER | EquationSystems::READ_DATA |
+                    EquationSystems::READ_ADDITIONAL_DATA);
+
+        const DofMap & dof_map = sys.get_dof_map();
+        CPPUNIT_ASSERT(dof_map.n_constrained_dofs() > 0);
+        const auto & reduced_map = dof_map.get_constraint_elimination();
+        CPPUNIT_ASSERT(dynamic_cast<ReducedVector<Number> *>(sys.rhs));
+
+        // The read gives a vector unknown to this system the full space. Its constrained entries
+        // must hold zeros
+        const auto read_solution = sys.solution->clone();
+        sys.project_solution(affine_function, nullptr, es.parameters);
+        const NumericVector<Number> & expected = *sys.solution;
+        const NumericVector<Number> & read_adjoint_rhs = sys.get_vector("adjoint_rhs0");
+        CPPUNIT_ASSERT_EQUAL(numeric_index_type(dof_map.n_dofs()), read_adjoint_rhs.size());
+        for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+          {
+            LIBMESH_ASSERT_NUMBERS_EQUAL(expected(i), (*read_solution)(i), TOLERANCE * TOLERANCE);
+            LIBMESH_ASSERT_NUMBERS_EQUAL(
+                expected(i), sys.get_vector("full")(i), TOLERANCE * TOLERANCE);
+            LIBMESH_ASSERT_NUMBERS_EQUAL(dof_map.is_constrained_dof(i) ? Number(0) : expected(i),
+                                         read_adjoint_rhs(i),
+                                         TOLERANCE * TOLERANCE);
+          }
+
+        // Making that vector a dual vector restricts it
+        const auto * const adjoint_rhs =
+            dynamic_cast<const ReducedVector<Number> *>(&sys.add_adjoint_rhs(0));
+        CPPUNIT_ASSERT(adjoint_rhs);
+        ReducedVector<Number> expected_reduced(sys.comm(), reduced_map, PARALLEL);
+        reduced_map.init_vector(expected_reduced);
+        reduced_map.restrict_vector(expected, expected_reduced);
+        for (const auto i : make_range(reduced_map.first_dof(), reduced_map.end_dof()))
+          {
+            LIBMESH_ASSERT_NUMBERS_EQUAL(
+                expected_reduced(i), (*adjoint_rhs)(i), TOLERANCE * TOLERANCE);
+            LIBMESH_ASSERT_NUMBERS_EQUAL(
+                2. * expected_reduced(i), (*sys.rhs)(i), TOLERANCE * TOLERANCE);
+          }
+      }
+  }
+
+#ifdef LIBMESH_ENABLE_EXCEPTIONS
+  /**
+   * Operations that combine the reduced residual space with unconstrained or full-space data must
+   * throw under constraint elimination. Every rank throws, because each condition depends only on
+   * the system configuration
+   */
+  void testUnsupportedOperations()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD4);
+
+    EquationSystems es(mesh);
+    auto & linear_sys = es.add_system<LinearImplicitSystem>("linear");
+    auto & newmark_sys = es.add_system<NewmarkSystem>("newmark");
+    auto & fem_sys = es.add_system<NonlinearDiffusionFEMSystem>("fem");
+    for (System * sys : std::initializer_list<System *>{&linear_sys, &newmark_sys, &fem_sys})
+      {
+        sys->create_constraint_elimination();
+        const auto u = sys->add_variable("u", FIRST, LAGRANGE);
+        sys->get_dof_map().add_dirichlet_boundary(
+            DirichletBoundary({3}, {u}, ConstFunction<Number>(1.)));
+      }
+    fem_sys.time_solver = std::make_unique<SteadySolver>(fem_sys);
+    es.init();
+
+    const QoISet qois;
+    ParameterVector parameters, weights;
+    SensitivityData sensitivities;
+    CPPUNIT_ASSERT_THROW_MESSAGE(
+        "Forward sensitivity not rejected",
+        linear_sys.forward_qoi_parameter_sensitivity(qois, parameters, sensitivities),
+        libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE("QoI Hessian not rejected",
+                                 linear_sys.qoi_parameter_hessian(qois, parameters, sensitivities),
+                                 libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE(
+        "QoI Hessian-vector product not rejected",
+        linear_sys.qoi_parameter_hessian_vector_product(qois, parameters, weights, sensitivities),
+        libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE(
+        "Unconstrained QoI derivative not rejected",
+        linear_sys.assemble_qoi_derivative(
+            qois, /*include_liftfunc=*/false, /*apply_constraints=*/false),
+        libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE("NewmarkSystem rhs not rejected",
+                                 newmark_sys.update_rhs(),
+                                 libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE("Unconstrained FEMSystem assembly not rejected",
+                                 fem_sys.assembly(/*get_residual=*/true,
+                                                  /*get_jacobian=*/false,
+                                                  /*apply_heterogeneous_constraints=*/false,
+                                                  /*apply_no_constraints=*/true),
+                                 libMesh::NotImplemented);
+    CPPUNIT_ASSERT_THROW_MESSAGE(
+        "Unconstrained FEMSystem QoI derivative not rejected",
+        fem_sys.assemble_qoi_derivative(
+            qois, /*include_liftfunc=*/false, /*apply_constraints=*/false),
+        libMesh::NotImplemented);
+  }
+#endif
+
+  /**
+   * Solves a linear problem and its adjoint on a constrained mesh with and without eliminating the
+   * constrained degrees of freedom. Both formulations must give the same primal solution, including
+   * a nonzero Dirichlet value, and the same adjoint solution
+   */
+  void testReducedLinearSolve()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    // A distributed mesh keeps periodic neighbors only if it knows the periodic boundaries before
+    // it deletes remote elements
+    mesh.allow_remote_element_removal(false);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD9);
+
+    EquationSystems es(mesh);
+    auto & full_sys = es.add_system<LinearImplicitSystem>("full");
+    auto & reduced_sys = es.add_system<LinearImplicitSystem>("reduced_sys");
+    reduced_sys.create_constraint_elimination();
+
+    LinearAdvectionDiffusion full_assembly(full_sys), reduced_assembly(reduced_sys);
+    for (auto [sys, assembly] : {std::make_pair(&full_sys, &full_assembly),
+                                 std::make_pair(&reduced_sys, &reduced_assembly)})
+      {
+        const auto u = sys->add_variable("u", SECOND, LAGRANGE);
+        PeriodicBoundary periodic(RealVectorValue(0., 1.));
+        periodic.myboundary = 0;
+        periodic.pairedboundary = 2;
+        sys->get_dof_map().add_periodic_boundary(periodic);
+        sys->get_dof_map().add_dirichlet_boundary(
+            DirichletBoundary({3}, {u}, ConstFunction<Number>(2.)));
+        sys->attach_assemble_object(*assembly);
+        sys->attach_QOI_derivative_object(*assembly);
+        sys->init_qois(1);
+      }
+
+    mesh.allow_remote_element_removal(true);
+    mesh.delete_remote_elements();
+
+    refine_interior_element(mesh);
+
+    es.init();
+
+    const QoISet qois(std::vector<unsigned int>{0});
+    for (auto * sys : {&full_sys, &reduced_sys})
+      {
+        sys->solve();
+        sys->adjoint_solve(qois);
+      }
+
+    const auto & dof_map = full_sys.get_dof_map();
+    CPPUNIT_ASSERT(dof_map.n_constrained_dofs() > 0);
+    for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+      {
+        LIBMESH_ASSERT_NUMBERS_EQUAL(
+            (*full_sys.solution)(i), (*reduced_sys.solution)(i), std::sqrt(TOLERANCE) * TOLERANCE);
+        LIBMESH_ASSERT_NUMBERS_EQUAL(full_sys.get_adjoint_solution(0)(i),
+                                     reduced_sys.get_adjoint_solution(0)(i),
+                                     std::sqrt(TOLERANCE) * TOLERANCE);
+      }
   }
 
   /**

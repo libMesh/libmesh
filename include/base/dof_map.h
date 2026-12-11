@@ -1882,6 +1882,14 @@ public:
   const ConstraintEliminationDofMap & get_constraint_elimination() const;
 
   /**
+   * \returns The reduced space of the system matrix and of dual vectors, such as the right-hand
+   * side, or null if they use the full space. Constraint elimination gives a reduced space. Static
+   * condensation reduces only inside the solver, so it does not. Primal vectors restrict to the
+   * reduced space before the matrix acts on them
+   */
+  const ReducedDofMap * reduced_space() const;
+
+  /**
    * Calls reinit on the constraint elimination map if it exists
    */
   void reinit_constraint_elimination();

@@ -879,6 +879,11 @@ void FEMSystem::assembly (bool get_residual, bool get_jacobian,
 {
   libmesh_assert(get_residual || get_jacobian);
 
+  // A reduced residual is C^T F. Dropping the constrained rows of an unconstrained F is wrong
+  if (apply_no_constraints && this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "Assembly without constraints does not support constraint elimination");
+
   // Log residual and jacobian and combined performance separately
 #ifdef LIBMESH_ENABLE_PERFORMANCE_LOGGING
   const char * log_name;
@@ -1184,6 +1189,11 @@ void FEMSystem::assemble_qoi_derivative (const QoISet & qoi_indices,
                                          bool apply_constraints)
 {
   LOG_SCOPE("assemble_qoi_derivative()", "FEMSystem");
+
+  // A reduced QoI derivative is C^T dq/du. Dropping the constrained rows of dq/du is wrong
+  if (!apply_constraints && this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "QoI derivative assembly without constraints does not support constraint elimination");
 
   const MeshBase & mesh = this->get_mesh();
 

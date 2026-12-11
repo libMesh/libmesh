@@ -138,10 +138,11 @@ void PetscConstraintEliminationReduction<T>::residual(
     Vec y, Vec r, const typename PetscSolveReduction<T>::AssembleResidual & assemble)
 {
   this->prolong(y);
-  NumericVector<T> & F = *this->_sys.rhs;
+  // The system's rhs is a dual vector, so it is already on the reduced space
+  auto & F = cast_ref<ReducedVector<T> &>(*this->_sys.rhs);
   assemble(F);
   F.close();
-  this->inject(F, r);
+  LibmeshPetscCall2(this->_sys.comm(), VecCopy(F.vec(), r));
 }
 
 //------------------------------------------------------------------
