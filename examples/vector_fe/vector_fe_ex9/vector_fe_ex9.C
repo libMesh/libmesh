@@ -96,7 +96,8 @@ main(int argc, char ** argv)
 
       // We only support static condensation calculations with Eigen
 #if !defined(LIBMESH_HAVE_EIGEN_DENSE)
-  if (libMesh::on_command_line("--HDG-static-condensation"))
+  if (libMesh::on_command_line("--HDG-static-condensation") ||
+      libMesh::on_command_line("--static-condensation"))
     libmesh_example_requires(false, "--enable-eigen");
 #endif
 

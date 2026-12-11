@@ -106,10 +106,6 @@ System::System (EquationSystems & es,
 {
   if (libMesh::on_command_line("--solver-system-names"))
     this->prefix_with_name(true);
-  if (libMesh::on_command_line("--" + name_in + "-static-condensation"))
-    this->create_static_condensation();
-  if (libMesh::on_command_line("--" + name_in + "-eliminate-constraints"))
-    this->create_constraint_elimination();
 }
 
 
@@ -191,12 +187,6 @@ void System::clear ()
   // clear any user-added matrices
   _matrices.clear();
   _matrices_initialized = false;
-
-  // But our "basic"/"null" state may still have a StaticCondensation
-  if (libMesh::on_command_line("--" + _sys_name + "-static-condensation"))
-    this->create_static_condensation();
-  if (libMesh::on_command_line("--" + _sys_name + "-eliminate-constraints"))
-    this->create_constraint_elimination();
 }
 
 
@@ -215,6 +205,19 @@ void System::init ()
 void System::init_data ()
 {
   parallel_object_only();
+
+  // The ImplicitSystem constructor reads these options and populates the objects so if the
+  // objects don't exist here then that means we're not a system that supports them
+  libmesh_error_msg_if(libMesh::on_command_line("--" + _sys_name + "-static-condensation") &&
+                           !this->has_static_condensation(),
+                       "--" << _sys_name << "-static-condensation was given, but "
+                            << this->system_type()
+                            << " systems do not support static condensation");
+  libmesh_error_msg_if(libMesh::on_command_line("--" + _sys_name + "-eliminate-constraints") &&
+                           !this->has_constraint_elimination(),
+                       "--" << _sys_name << "-eliminate-constraints was given, but "
+                            << this->system_type()
+                            << " systems do not support constraint elimination");
 
   MeshBase & mesh = this->get_mesh();
 
@@ -2736,12 +2739,12 @@ Tensor System::point_hessian(unsigned int, const Point &, const NumericVector<Nu
 
 void System::create_static_condensation()
 {
-  this->get_dof_map().create_static_condensation(this->get_mesh(), *this);
+  libmesh_error_msg(this->system_type() << " systems do not support static condensation");
 }
 
 void System::create_constraint_elimination()
 {
-  this->get_dof_map().create_constraint_elimination(this->get_mesh(), *this);
+  libmesh_error_msg(this->system_type() << " systems do not support constraint elimination");
 }
 
 bool System::has_constraint_elimination() const

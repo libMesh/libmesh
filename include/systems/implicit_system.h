@@ -329,6 +329,8 @@ public:
 
   virtual void create_static_condensation() override;
 
+  virtual void create_constraint_elimination() override;
+
   /**
    * \returns The static condensation system matrix
    */
@@ -344,7 +346,15 @@ protected:
    * Sets up the static condensation preconditioner for the supplied \p solver
    */
   template <typename T>
-  void setup_static_condensation_preconditioner(T & solver);
+  void setup_static_condensation_preconditioner(T & solver) const;
+
+  /**
+   * Attaches the static condensation preconditioner to the solvers of this system. Called when
+   * static condensation is created and when \p clear() rebuilds the system matrix. The \p
+   * ImplicitSystem constructor can create static condensation before a derived class builds its
+   * solvers, so derived constructors call this too
+   */
+  virtual void attach_static_condensation_preconditioner() {}
 
 private:
   /**
@@ -355,7 +365,7 @@ private:
   /**
    * The system matrix for static condensation problems
    */
-   StaticCondensation * _sc_system_matrix;
+   StaticCondensation * _sc_system_matrix = nullptr;
 };
 
 inline

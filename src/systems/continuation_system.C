@@ -358,6 +358,12 @@ void ContinuationSystem::initialize_tangent()
 // our custom Newton iterations and perform most of the solves.
 void ContinuationSystem::continuation_solve()
 {
+  // The continuation solves below update full vectors without enforcing constraints, and they do
+  // not attach the static condensation preconditioner
+  if (this->has_static_condensation() || this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "ContinuationSystem does not support static condensation nor constraint elimination");
+
   // Be sure the user has set the continuation parameter pointer
   libmesh_error_msg_if(!continuation_parameter,
                        "You must set the continuation_parameter pointer "

@@ -2006,7 +2006,10 @@ public:
   const std::string & options_prefix() const { return _options_prefix; }
 
   /**
-   * Request that static condensation be performed for this system
+   * Request that static condensation be performed for this system. Systems derived from \p
+   * ImplicitSystem support it, and other systems throw an error. The command-line option
+   * \p --<name>-static-condensation requests it for the system named \p <name>, and
+   * \p --static-condensation requests it for every \p ImplicitSystem
    */
    virtual void create_static_condensation();
 
@@ -2018,9 +2021,11 @@ public:
   /**
    * Eliminate constrained degrees of freedom from this system's matrices and from the solve, so
    * that every remaining row is an equation in the unconstrained degrees of freedom. Call before
-   * \p init()
+   * \p init(). Systems derived from \p ImplicitSystem support it, and other systems throw an
+   * error. The command-line option \p --<name>-eliminate-constraints requests it for the system
+   * named \p <name>, and \p --eliminate-constraints requests it for every \p ImplicitSystem
    */
-  void create_constraint_elimination();
+  virtual void create_constraint_elimination();
 
   /**
    * Whether this system eliminates constrained degrees of freedom
