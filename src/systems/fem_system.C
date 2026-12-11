@@ -31,6 +31,7 @@
 #include "libmesh/parallel_ghost_sync.h"
 #include "libmesh/quadrature.h"
 #include "libmesh/sparse_matrix.h"
+#include "libmesh/static_condensation.h"
 #include "libmesh/time_solver.h"
 #include "libmesh/unsteady_solver.h" // For eulerian_residual
 #include "libmesh/fe_interface.h"
@@ -364,8 +365,18 @@ void add_element_system(FEMSystem & _sys,
     femsystem_mutex::scoped_lock lock(assembly_mutex);
 
     if (_get_jacobian)
-      _sys.get_system_matrix().add_matrix (_femcontext.get_elem_jacobian(),
-                                           _femcontext.get_dof_indices());
+      {
+        // A statically condensed matrix accumulates the element matrices of each element
+        if (_sys.has_static_condensation())
+          {
+            if (!_femcontext.has_elem())
+              libmesh_not_implemented_msg(
+                  "Static condensation does not support nonlocal Jacobian terms");
+            _sys.get_static_condensation().set_current_elem(_femcontext.get_elem());
+          }
+        _sys.get_system_matrix().add_matrix (_femcontext.get_elem_jacobian(),
+                                             _femcontext.get_dof_indices());
+      }
     if (_get_residual)
       _sys.rhs->add_vector (_femcontext.get_elem_residual(),
                             _femcontext.get_dof_indices());

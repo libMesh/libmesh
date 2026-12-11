@@ -23,6 +23,9 @@
 #include "libmesh/petsc_matrix_base.h"
 #include "libmesh/petsc_vector.h"
 #include "libmesh/petsc_auto_fieldsplit.h"
+#include "libmesh/petsc_constraint_elimination_reduction.h"
+#include "libmesh/petsc_linear_solver.h"
+#include "libmesh/preconditioner.h"
 #include "libmesh/boundary_info.h"
 
 #ifdef LIBMESH_HAVE_PETSC
@@ -58,22 +61,34 @@ extern "C"
     {
       Vec petsc_delta_u;
       LibmeshPetscCall2(solver.comm(), SNESGetSolutionUpdate(snes, &petsc_delta_u));
-      PetscVector<Number> delta_u(petsc_delta_u, solver.comm());
-      delta_u.close();
 
       Vec petsc_u;
       LibmeshPetscCall2(solver.comm(), SNESGetSolution(snes, &petsc_u));
-      PetscVector<Number> u(petsc_u, solver.comm());
-      u.close();
 
       Vec petsc_res;
       LibmeshPetscCall2(solver.comm(), SNESGetFunction(snes, &petsc_res, nullptr, nullptr));
       PetscVector<Number> res(petsc_res, solver.comm());
       res.close();
 
+      // The monitor sees the full step and iterate. The residual stays in the space SNES solves in,
+      // so that its norm matches the norm SNES reports
+      std::unique_ptr<NumericVector<Number>> delta_u, u;
+      if (auto * const reduction = solver.reduction())
+        {
+          delta_u = reduction->prolong_step(petsc_delta_u);
+          u = reduction->prolong_iterate(petsc_u);
+        }
+      else
+        {
+          delta_u = std::make_unique<PetscVector<Number>>(petsc_delta_u, solver.comm());
+          u = std::make_unique<PetscVector<Number>>(petsc_u, solver.comm());
+        }
+      delta_u->close();
+      u->close();
+
       (*solver.linear_solution_monitor)(
-                                        delta_u, delta_u.l2_norm(),
-                                        u, u.l2_norm(),
+                                        *delta_u, delta_u->l2_norm(),
+                                        *u, u->l2_norm(),
                                         res, res.l2_norm(), its);
     }
     PetscFunctionReturn(LIBMESH_PETSC_SUCCESS);
@@ -96,6 +111,21 @@ extern "C"
 
     if (solver.verbose)
       libMesh::out << "Assembling the residual" << std::endl;
+
+    // Under constraint elimination, assemble the full residual at C x + h and restrict it
+    if (auto * const reduction = solver.reduction())
+      {
+        reduction->residual(x, r, [&sys](NumericVector<Number> & R) {
+          libmesh_assert_equal_to(&R, sys.rhs);
+          libmesh_ignore(R);
+          // The residual is evaluated at the prolongation C y + h, which satisfies the constraints
+          // exactly. So assembly only applies the homogeneous C^T reduction to each element
+          // residual, with no heterogeneous terms
+          sys.assembly(/*get_residual=*/true, /*get_jacobian=*/false,
+                       /*apply_heterogeneous_constraints=*/false);
+        });
+        PetscFunctionReturn(LIBMESH_PETSC_SUCCESS);
+      }
 
     PetscVector<Number> & X_system =
       *cast_ptr<PetscVector<Number> *>(sys.solution.get());
@@ -150,6 +180,19 @@ extern "C"
 
     if (solver.verbose)
       libMesh::out << "Assembling the Jacobian" << std::endl;
+
+    // Under constraint elimination, the system matrix is a ReducedSparseMatrix, so assembly
+    // restricts the full Jacobian at C x + h
+    if (auto * const reduction = solver.reduction())
+      {
+        reduction->jacobian(x, *sys.matrix, *sys.matrix, [&sys](SparseMatrix<Number> & J) {
+          libmesh_assert_equal_to(&J, sys.matrix);
+          libmesh_ignore(J);
+          sys.assembly(/*get_residual=*/false, /*get_jacobian=*/true,
+                       /*apply_heterogeneous_constraints=*/false);
+        });
+        PetscFunctionReturn(LIBMESH_PETSC_SUCCESS);
+      }
 
     PetscVector<Number> & X_system =
       *cast_ptr<PetscVector<Number> *>(sys.solution.get());
@@ -207,12 +250,22 @@ PetscDiffSolver::~PetscDiffSolver () = default;
 
 
 
+void PetscDiffSolver::attach_preconditioner(Preconditioner<Number> * preconditioner)
+{
+  // solve() hands the preconditioner to PETSc
+  _preconditioner = preconditioner;
+}
+
+
+
 void PetscDiffSolver::clear()
 {
   LOG_SCOPE("clear()", "PetscDiffSolver");
 
   // calls custom deleter
   _snes.destroy();
+
+  _reduction.reset();
 
 #if !PETSC_VERSION_LESS_THAN(3,7,3)
 #if defined(LIBMESH_ENABLE_AMR) && defined(LIBMESH_HAVE_METAPHYSICL)
@@ -309,18 +362,49 @@ unsigned int PetscDiffSolver::solve()
   PetscVector<Number> & r =
     *(cast_ptr<PetscVector<Number> *>(_system.rhs));
 
-  LibmeshPetscCall(SNESSetFunction (_snes, r.vec(),
+  if (_system.get_dof_map().has_constraint_elimination() && !_reduction)
+    _reduction = std::make_unique<PetscConstraintEliminationReduction<Number>>(_system);
+
+  Vec snes_x = x.vec(), snes_r = r.vec();
+  if (_reduction)
+    {
+      _reduction->begin_solve(x, r);
+      snes_x = _reduction->snes_solution();
+      snes_r = _reduction->snes_residual();
+    }
+
+  LibmeshPetscCall(SNESSetFunction (_snes, snes_r,
                                     __libmesh_petsc_diff_solver_residual, this));
 
   LibmeshPetscCall(SNESSetJacobian (_snes, jac.mat(), jac.mat(),
                                     __libmesh_petsc_diff_solver_jacobian, this));
 
+  // The preconditioner can only initialize once the system matrices exist. Command-line options
+  // set after this may still override the preconditioner type
+  if (_preconditioner)
+    {
+      KSP ksp;
+      LibmeshPetscCall(SNESGetKSP(_snes, &ksp));
+      PC pc;
+      LibmeshPetscCall(KSPGetPC(ksp, &pc));
+
+      _preconditioner->init();
+
+      LibmeshPetscCall(PCSetType(pc, PCSHELL));
+      LibmeshPetscCall(PCShellSetContext(pc, (void *)_preconditioner));
+      LibmeshPetscCall(PCShellSetSetUp(pc, libmesh_petsc_preconditioner_setup));
+      LibmeshPetscCall(PCShellSetApply(pc, libmesh_petsc_preconditioner_apply));
+    }
+
   LibmeshPetscCall(SNESSetFromOptions(_snes));
 
-  LibmeshPetscCall(SNESSolve (_snes, LIBMESH_PETSC_NULLPTR, x.vec()));
+  LibmeshPetscCall(SNESSolve (_snes, LIBMESH_PETSC_NULLPTR, snes_x));
 
+  // end_solve() sets the system solution to C x + h, which satisfies the constraints exactly
+  if (_reduction)
+    _reduction->end_solve();
 #ifdef LIBMESH_ENABLE_CONSTRAINTS
-  if (this->_exact_constraint_enforcement)
+  else if (this->_exact_constraint_enforcement)
     _system.get_dof_map().enforce_constraints_exactly(_system);
 #endif
 
@@ -344,10 +428,14 @@ void PetscDiffSolver::setup_petsc_data()
   LibmeshPetscCall(SNESMonitorSet (_snes, __libmesh_petsc_diff_solver_monitor,
                                    this, LIBMESH_PETSC_NULLPTR));
 
-  if (libMesh::on_command_line("--solver-system-names"))
+  if (_system.prefix_with_name())
     LibmeshPetscCall(SNESSetOptionsPrefix(_snes, (_system.name()+"_").c_str()));
 
   bool use_petsc_dm = libMesh::on_command_line("--use_petsc_dm");
+
+  // The geometric multigrid DM indexes the full degree of freedom space
+  if (use_petsc_dm && _system.get_dof_map().has_constraint_elimination())
+    libmesh_not_implemented_msg("--use_petsc_dm is not supported with constraint elimination");
 
   // This needs to be called before SNESSetFromOptions
 #if !PETSC_VERSION_LESS_THAN(3,7,3)

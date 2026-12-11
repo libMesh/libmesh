@@ -78,6 +78,11 @@ public:
    */
   virtual unsigned int solve () override;
 
+  /**
+   * Attaches \p preconditioner to the linear solver of the Newton steps
+   */
+  virtual void attach_preconditioner(Preconditioner<Number> * preconditioner) override;
+
   LinearSolver<Number> & get_linear_solver()
   { libmesh_assert(_linear_solver);
     return *_linear_solver;
