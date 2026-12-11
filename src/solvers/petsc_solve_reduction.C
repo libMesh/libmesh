@@ -20,7 +20,7 @@
 #ifdef LIBMESH_HAVE_PETSC
 
 #include "libmesh/petsc_solve_reduction.h"
-#include "libmesh/nonlinear_implicit_system.h"
+#include "libmesh/implicit_system.h"
 #include "libmesh/sparse_matrix.h"
 
 namespace libMesh
@@ -30,7 +30,7 @@ namespace libMesh
 // PetscSolveReduction
 
 template <typename T>
-PetscSolveReduction<T>::PetscSolveReduction(NonlinearImplicitSystem & sys)
+PetscSolveReduction<T>::PetscSolveReduction(ImplicitSystem & sys)
   : _sys(sys), _solution(nullptr), _snes_solution(nullptr), _snes_residual(nullptr)
 {
 }

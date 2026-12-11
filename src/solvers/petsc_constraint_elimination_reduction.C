@@ -22,7 +22,7 @@
 #include "libmesh/petsc_constraint_elimination_reduction.h"
 #include "libmesh/constraint_elimination_dof_map.h"
 #include "libmesh/dof_map.h"
-#include "libmesh/nonlinear_implicit_system.h"
+#include "libmesh/implicit_system.h"
 #include "libmesh/petsc_vector.h"
 
 namespace libMesh
@@ -33,7 +33,7 @@ namespace libMesh
 
 template <typename T>
 PetscConstraintEliminationReduction<T>::PetscConstraintEliminationReduction(
-    NonlinearImplicitSystem & sys)
+    ImplicitSystem & sys)
   : PetscSolveReduction<T>(sys), _dof_map(sys.get_dof_map().get_constraint_elimination())
 {
   const auto & retained = _dof_map.local_retained_dofs();

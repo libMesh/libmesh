@@ -40,7 +40,7 @@
 
 namespace libMesh
 {
-class NonlinearImplicitSystem;
+class ImplicitSystem;
 template <typename T>
 class NumericVector;
 template <typename T>
@@ -50,7 +50,7 @@ class SparseMatrix;
 
 /**
  * The map between the vector \f$ y \f$ that SNES solves for and the full solution \f$ x \f$ of a
- * \p NonlinearImplicitSystem.
+ * \p ImplicitSystem.
  *
  * The full iterate is the prolongation \f$ x = P(y) \f$. Its derivative \f$ P' = dP/dy \f$ is the
  * step prolongation, which maps a step in \f$ y \f$ to a step in \f$ x \f$. SNES solves the
@@ -66,7 +66,7 @@ public:
   /// Assembles the full Jacobian into its argument at the system's current_local_solution
   using AssembleJacobian = std::function<void(SparseMatrix<T> &)>;
 
-  PetscSolveReduction(NonlinearImplicitSystem & sys);
+  PetscSolveReduction(ImplicitSystem & sys);
   virtual ~PetscSolveReduction();
 
   /**
@@ -161,8 +161,8 @@ protected:
    */
   virtual void check_jacobian_operator(SparseMatrix<T> & /*jac*/) const {}
 
-  /// The nonlinear system in the full degree of freedom space
-  NonlinearImplicitSystem & _sys;
+  /// The system in the full degree of freedom space
+  ImplicitSystem & _sys;
 
   /// The full solution passed to \p begin_solve()
   PetscVector<T> * _solution;

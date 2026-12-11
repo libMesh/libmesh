@@ -38,7 +38,7 @@ template <typename T>
 class PetscConstraintEliminationReduction : public PetscSolveReduction<T>
 {
 public:
-  PetscConstraintEliminationReduction(NonlinearImplicitSystem & sys);
+  PetscConstraintEliminationReduction(ImplicitSystem & sys);
 
   virtual numeric_index_type n_local_dofs() const override;
   virtual numeric_index_type n_dofs() const override;
