@@ -22,6 +22,7 @@
 #include "libmesh/equation_systems.h"
 #include "libmesh/implicit_system.h"
 #include "libmesh/int_range.h"
+#include "libmesh/libmesh.h"
 #include "libmesh/libmesh_logging.h"
 #include "libmesh/linear_solver.h"
 #include "libmesh/mesh_base.h"
@@ -48,8 +49,12 @@ ImplicitSystem::ImplicitSystem (EquationSystems & es,
   matrix            (nullptr),
   zero_out_matrix_and_rhs(true)
 {
-  if (this->has_static_condensation())
-    this->create_static_condensation_system_matrix();
+  if (libMesh::on_command_line("--static-condensation") ||
+      libMesh::on_command_line("--" + name_in + "-static-condensation"))
+    this->create_static_condensation();
+  if (libMesh::on_command_line("--eliminate-constraints") ||
+      libMesh::on_command_line("--" + name_in + "-eliminate-constraints"))
+    this->create_constraint_elimination();
 }
 
 ImplicitSystem::~ImplicitSystem () = default;
@@ -63,13 +68,22 @@ void ImplicitSystem::create_static_condensation_system_matrix()
 
 void ImplicitSystem::create_static_condensation ()
 {
-  Parent::create_static_condensation();
+  this->get_dof_map().create_static_condensation(this->get_mesh(), *this);
   this->create_static_condensation_system_matrix();
+  this->attach_static_condensation_preconditioner();
+}
+
+void ImplicitSystem::create_constraint_elimination()
+{
+  this->get_dof_map().create_constraint_elimination(this->get_mesh(), *this);
 }
 
 template <typename T>
-void ImplicitSystem::setup_static_condensation_preconditioner(T & solver)
+void ImplicitSystem::setup_static_condensation_preconditioner(T & solver) const
 {
+  // A statically condensed system matrix stores element matrices and has no matrix-vector product.
+  // Its action is an exact solve: condense, solve the condensed system, and back-substitute. The
+  // solver applies that solve as its preconditioner
   libmesh_assert(_sc_system_matrix);
   solver.attach_preconditioner(&_sc_system_matrix->get_preconditioner());
 }
@@ -86,7 +100,10 @@ void ImplicitSystem::clear ()
 
   // But our "basic" state may still have a StaticCondensation
   if (this->has_static_condensation())
-    this->create_static_condensation_system_matrix();
+    {
+      this->create_static_condensation_system_matrix();
+      this->attach_static_condensation_preconditioner();
+    }
 }
 
 
@@ -1222,6 +1239,9 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
 
   linear_solver = LinearSolver<Number>::build(this->comm());
 
+  if (this->has_static_condensation())
+    this->setup_static_condensation_preconditioner(*linear_solver);
+
   if (this->prefix_with_name())
     linear_solver->init(this->prefix().c_str());
   else
@@ -1264,6 +1284,8 @@ SparseMatrix<Number> & ImplicitSystem::get_system_matrix()
   return *matrix;
 }
 
-template void ImplicitSystem::setup_static_condensation_preconditioner(LinearSolver<Number> & solver);
-template void ImplicitSystem::setup_static_condensation_preconditioner(NonlinearSolver<Number> & solver);
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(LinearSolver<Number> & solver) const;
+template void
+ImplicitSystem::setup_static_condensation_preconditioner(NonlinearSolver<Number> & solver) const;
 } // namespace libMesh

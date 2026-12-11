@@ -50,8 +50,10 @@ LinearImplicitSystem::LinearImplicitSystem (EquationSystems & es,
   // moved.
   linear_solver = LinearSolver<Number>::build(es.comm());
 
+  // The ImplicitSystem constructor may have created static condensation before linear_solver
+  // existed
   if (this->has_static_condensation())
-    this->setup_static_condensation_preconditioner(*linear_solver);
+    this->attach_static_condensation_preconditioner();
 }
 
 
@@ -60,9 +62,8 @@ LinearImplicitSystem::~LinearImplicitSystem () = default;
 
 
 
-void LinearImplicitSystem::create_static_condensation()
+void LinearImplicitSystem::attach_static_condensation_preconditioner()
 {
-  Parent::create_static_condensation();
   this->setup_static_condensation_preconditioner(*linear_solver);
 }
 
@@ -77,10 +78,6 @@ void LinearImplicitSystem::clear ()
 
   // clear the parent data
   Parent::clear();
-
-  // And restore any StaticCondensation to defaults
-  if (this->has_static_condensation())
-    this->setup_static_condensation_preconditioner(*linear_solver);
 }
 
 
