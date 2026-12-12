@@ -37,7 +37,7 @@ RealGradient FE<3,NEDELEC_ONE>::shape(const Elem * elem,
   const Order totalorder = order + add_p_level*elem->p_level();
   libmesh_assert_less(i, n_dofs(elem->type(), totalorder));
 
-  const char sign = elem->positive_edge_orientation(i) ? 1 : -1;
+  const int sign = elem->positive_edge_orientation(i) ? 1 : -1;
 
   const Real xi   = p(0);
   const Real eta  = p(1);
@@ -169,7 +169,7 @@ RealGradient FE<3,NEDELEC_ONE>::shape_deriv(const Elem * elem,
   const Order totalorder = order + add_p_level*elem->p_level();
   libmesh_assert_less(i, n_dofs(elem->type(), totalorder));
 
-  const char sign = elem->positive_edge_orientation(i) ? 1 : -1;
+  const int sign = elem->positive_edge_orientation(i) ? 1 : -1;
 
   const Real xi   = p(0);
   const Real eta  = p(1);
@@ -443,7 +443,7 @@ RealGradient FE<3,NEDELEC_ONE>::shape_second_deriv(const Elem * elem,
   const Order totalorder = order + add_p_level*elem->p_level();
   libmesh_assert_less(i, n_dofs(elem->type(), totalorder));
 
-  const char sign = elem->positive_edge_orientation(i) ? 1 : -1;
+  const int sign = elem->positive_edge_orientation(i) ? 1 : -1;
 
   switch (totalorder)
     {
