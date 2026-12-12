@@ -47,6 +47,7 @@ public:
 #ifdef LIBMESH_ENABLE_AMR // needs project_solution, even for reordering
   CPPUNIT_TEST( testRepartitionThenReinit );
   CPPUNIT_TEST( testSelectivePRefine );
+  CPPUNIT_TEST( testRefineThenReinitMixedDimHdiv );
 #endif
 #endif
   CPPUNIT_TEST( testDisableDefaultGhosting );
@@ -270,6 +271,57 @@ public:
         dof_map.dof_indices(elem, dof_indices, vn);
         CPPUNIT_ASSERT_EQUAL(dof_indices.size(), std::size_t(2));
       }
+#endif
+  }
+
+
+  // A variable from an H(div) or H(curl) family has no 1-D FE
+  // implementation at all, so building one in order to query it (e.g. for
+  // its continuity) aborts.  Projection must therefore not do that for
+  // element dimensions the variable is not active on.
+  void testRefineThenReinitMixedDimHdiv()
+  {
+    // This test requires AMR support since it sets refinement flags.
+#ifdef LIBMESH_ENABLE_AMR
+    LOG_UNIT_TEST;
+
+    ReplicatedMesh mesh(*TestCommWorld);
+
+    // A 2-D block of QUAD9s, on which the H(div) variable lives ...
+    MeshTools::Generation::build_square(mesh, 2, 2,
+                                        0., 1., 0., 1., QUAD9);
+    for (auto * elem : mesh.element_ptr_range())
+      elem->subdomain_id() = 1;
+
+    // ... plus a disjoint 1-D block of EDGE3s, on which it does not.
+    Node * left = mesh.add_point(Point(2.));
+    Node * middle = mesh.add_point(Point(2.5));
+    Node * right = mesh.add_point(Point(3.));
+    Elem * edge = mesh.add_elem(Elem::build(EDGE3));
+    edge->set_node(0, left);
+    edge->set_node(1, right);
+    edge->set_node(2, middle);
+    edge->subdomain_id() = 2;
+
+    mesh.prepare_for_use();
+
+    EquationSystems es(mesh);
+    System & sys = es.add_system<System> ("SimpleSystem");
+    const std::set<subdomain_id_type> quad_block {1};
+    const std::set<subdomain_id_type> edge_block {2};
+    sys.add_variable("q", FEType(FIRST, RAVIART_THOMAS), &quad_block);
+    sys.add_variable("u", FEType(FIRST, LAGRANGE), &edge_block);
+    es.init();
+
+    // Refine only the 1-D element, so the H(div) variable has no hanging
+    // faces of its own and the abort can only come from the projection.
+    edge->set_refinement_flag(Elem::REFINE);
+
+    MeshRefinement mr(mesh);
+    mr.refine_elements();
+
+    // This reinit projects the solution onto the new mesh
+    es.reinit();
 #endif
   }
 
