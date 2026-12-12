@@ -819,13 +819,6 @@ public:
       if (this->_elem->runtime_topology())
         return;
 
-      // LAGRANGE_VEC nodal_soln is wrong on these, see libMesh/libmesh#4665
-      if ((order == SECOND && (elem_type == TET14 || elem_type == PRISM20 ||
-                               elem_type == PRISM21 || elem_type == PYRAMID18)) ||
-          (order == FIRST && (elem_type == PYRAMID13 || elem_type == PYRAMID14 ||
-                              elem_type == PYRAMID18)))
-        return;
-
       const FEType fe_type = this->_sys->variable_type(0);
       const FEType vec_fe_type(fe_type.order, LAGRANGE_VEC);
       const unsigned int dim = this->_dim;
