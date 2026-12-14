@@ -1918,6 +1918,12 @@ void MeshTools::Generation::build_cube(UnstructuredMesh & mesh,
         else if ((type == TET14) || (type == PYRAMID18))
           mesh.all_complete_order();
 
+        // The nodes added by those conversions aren't in any nodeset
+        // yet, so add them to the nodesets of the sides they're on
+        if ((type == TET10) || (type == TET14) || (type == PYRAMID13) ||
+            (type == PYRAMID14) || (type == PYRAMID18))
+          boundary_info.build_node_list_from_side_list();
+
 
         // Add sideset names to boundary info (Z axis out of the screen)
         boundary_info.sideset_name(0) = "back";
