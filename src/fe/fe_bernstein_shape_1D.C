@@ -515,7 +515,7 @@ Real FE<1,BERNSTEIN>::shape_second_deriv(const ElemType,
         case 1:
           return  ( 15./32.)*pow<4>(1.+xi);
         case 2:
-          return -( 15./8.)*pow<4>(1.-xi) +
+          return -( 15./16.)*pow<4>(1.-xi) +
                   ( 15./8.)*(1.+xi)*pow<3>(1.-xi);
         case 3:
           return -(15./4.)*(1.+xi)*pow<3>(1.-xi)
