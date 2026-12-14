@@ -1300,14 +1300,25 @@ GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::SubFunctor::SubF
       FEAbstract * side_fe = nullptr;
       FEAbstract * edge_fe = nullptr;
 
+      const FEType & fe_type = system.variable_type(var);
+
+      if (fe_type.family == SCALAR)
+        continue;
+
+      // The continuity and field type are properties of the FEType, not of
+      // any particular element dimension, so we query them without building
+      // an FE object.  Some families (e.g. RAVIART_THOMAS) have no
+      // lower-dimensional FE<1,...>::get_continuity() to call at all.
+      const FEContinuity cont = FEInterface::get_continuity(fe_type);
+      this->conts[var] = cont;
+      this->field_types[var] = FEInterface::field_type(fe_type);
+
       const std::set<unsigned char> & elem_dims =
         context.elem_dimensions();
 
       for (const auto & dim : elem_dims)
         {
           context.get_element_fe( var, fe, dim );
-          if (fe->get_fe_type().family == SCALAR)
-            continue;
           if (dim > 1)
             context.get_side_fe( var, side_fe, dim );
           if (dim > 2)
@@ -1331,8 +1342,6 @@ GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::SubFunctor::SubF
               edge_fe->request_phi();
             }
 
-          const FEContinuity cont = fe->get_continuity();
-          this->conts[var] = cont;
           if (cont == C_ONE)
             {
               fe->request_dphi();
@@ -1341,8 +1350,6 @@ GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::SubFunctor::SubF
               if (dim > 2)
                 edge_fe->request_dphi();
             }
-
-          this->field_types[var] = FEInterface::field_type(fe->get_fe_type());
         }
     }
 
