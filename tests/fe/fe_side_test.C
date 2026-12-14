@@ -665,4 +665,99 @@ INSTANTIATE_FESIDETEST(FIRST, SIDE_HIERARCHIC, PRISM21);
 INSTANTIATE_FESIDETEST(SECOND, SIDE_HIERARCHIC, PRISM21);
 INSTANTIATE_FESIDETEST(THIRD, SIDE_HIERARCHIC, PRISM21);
 INSTANTIATE_FESIDETEST(FOURTH, SIDE_HIERARCHIC, PRISM21);
+
+// The SIDE_HIERARCHIC derivatives on a HEX27 should match differences
+// of the shape functions, however its faces are oriented
+class FESideDerivativeTest : public CppUnit::TestCase
+{
+public:
+  LIBMESH_CPPUNIT_TEST_SUITE( FESideDerivativeTest );
+  CPPUNIT_TEST( testHex27Second );
+  CPPUNIT_TEST_SUITE_END();
+
+public:
+  void testHex27Second()
+  {
+    LOG_UNIT_TEST;
+
+    auto elem = Elem::build(HEX27);
+    std::vector<std::unique_ptr<Node>> nodes;
+    for (const auto n : make_range(elem->n_nodes()))
+      {
+        nodes.push_back(Node::build(elem->master_point(n), n));
+        elem->set_node(n, nodes.back().get());
+      }
+
+    const FEType fe_type(SECOND, SIDE_HIERARCHIC);
+    const unsigned int n_dofs = FEInterface::n_shape_functions(fe_type, elem.get());
+    // These shapes are at most quadratic in each reference coordinate,
+    // so central differences are exact and a large step limits roundoff
+    const Real h = 0.1;
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+    const auto second_deriv =
+      FEInterface::shape_second_deriv_function(fe_type, elem.get());
+    // Components of each second derivative: xx, xy, yy, xz, yz, zz
+    const unsigned int first[] = {0,0,1,0,1,2}, second[] = {0,1,1,2,2,2};
+#endif
+
+    for (const auto perm : make_range(elem->n_permutations()))
+      {
+        elem->permute(perm);
+
+        // A point inside each face of the reference hex
+        for (const auto d : make_range(3u))
+          for (const Real side : {-1., 1.})
+            {
+              Point p(0.3, -0.45, 0.6);
+              p(d) = side;
+
+              for (const auto i : make_range(n_dofs))
+                for (const auto j : make_range(3u))
+                  {
+                    // Only tangential derivatives stay on this face
+                    if (j == d)
+                      continue;
+
+                    Point pp = p, pm = p;
+                    pp(j) += h;
+                    pm(j) -= h;
+
+                    const Real difference =
+                      (FEInterface::shape(fe_type, elem.get(), i, pp) -
+                       FEInterface::shape(fe_type, elem.get(), i, pm)) / (2*h);
+
+                    LIBMESH_ASSERT_FP_EQUAL
+                      (difference,
+                       FEInterface::shape_deriv(fe_type, elem.get(), i, j, p),
+                       TOLERANCE);
+                  }
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+              for (const auto i : make_range(n_dofs))
+                for (const auto k : make_range(6))
+                  {
+                    if (first[k] == d || second[k] == d)
+                      continue;
+
+                    Point pp = p, pm = p;
+                    pp(second[k]) += h;
+                    pm(second[k]) -= h;
+
+                    const Real difference =
+                      (FEInterface::shape_deriv(fe_type, elem.get(), i, first[k], pp) -
+                       FEInterface::shape_deriv(fe_type, elem.get(), i, first[k], pm)) / (2*h);
+
+                    LIBMESH_ASSERT_FP_EQUAL
+                      (difference,
+                       second_deriv(fe_type, elem.get(), i, k, p, true),
+                       TOLERANCE);
+                  }
+#endif
+            }
+      }
+  }
+};
+
+CPPUNIT_TEST_SUITE_REGISTRATION( FESideDerivativeTest );
 #endif
