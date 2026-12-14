@@ -37,7 +37,7 @@ RealGradient FE<3,RAVIART_THOMAS>::shape(const Elem * elem,
   const Order totalorder = order + add_p_level*elem->p_level();
   libmesh_assert_less(i, n_dofs(elem->type(), totalorder));
 
-  const char sign = elem->positive_face_orientation(i) ? 1 : -1;
+  const int sign = elem->positive_face_orientation(i) ? 1 : -1;
 
   const Real xi   = p(0);
   const Real eta  = p(1);
@@ -184,7 +184,7 @@ RealGradient FE<3,RAVIART_THOMAS>::shape_deriv(const Elem * elem,
   const Order totalorder = order + add_p_level*elem->p_level();
   libmesh_assert_less(i, n_dofs(elem->type(), totalorder));
 
-  const char sign = elem->positive_face_orientation(i) ? 1 : -1;
+  const int sign = elem->positive_face_orientation(i) ? 1 : -1;
 
   switch (totalorder)
     {
