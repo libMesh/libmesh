@@ -79,7 +79,8 @@ that request requires.
 
 Each commit addresses one concept or fix, so a reviewer can cherry-pick it on its
 own. Keep the steps of one change, such as an API declaration and
-implementation, in one commit.
+implementation, in one commit.  Keep separate changes, such as a
+bugfix and a new unit test covering it, in separate commits.
 
 ## 4. Code Comments
 
