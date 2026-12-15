@@ -1010,8 +1010,8 @@ private:
     reduced_sys.create_constraint_elimination();
 
     LinearAdvectionDiffusion full_assembly(full_sys), reduced_assembly(reduced_sys);
-    for (auto [sys, assembly] : {std::make_pair(&full_sys, &full_assembly),
-                                 std::make_pair(&reduced_sys, &reduced_assembly)})
+    for (auto [sys, assembly] : {std::pair{&full_sys, &full_assembly},
+                                 std::pair{&reduced_sys, &reduced_assembly}})
       {
         const auto u = sys->add_variable("u", SECOND, LAGRANGE);
         PeriodicBoundary periodic(RealVectorValue(0., 1.));
