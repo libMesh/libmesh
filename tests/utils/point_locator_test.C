@@ -1,3 +1,4 @@
+#include <libmesh/fe_map.h>
 #include <libmesh/mesh.h>
 #include <libmesh/mesh_generation.h>
 #include <libmesh/elem.h>
@@ -18,6 +19,9 @@ public:
   LIBMESH_CPPUNIT_TEST_SUITE( PointLocatorTest );
 
   CPPUNIT_TEST( testLocatorOnEdge3 );
+#if LIBMESH_DIM > 2
+  CPPUNIT_TEST( testLocatorOnOffsetC0Polyhedron );
+#endif
 #if LIBMESH_DIM > 1
   CPPUNIT_TEST( testLocatorOnQuad9 );
   CPPUNIT_TEST( testLocatorOnTri6 );
@@ -196,6 +200,44 @@ public:
 
     // Note: Tri3::contains_point() returns true for points which are
     // out-of-plane by less than TOLERANCE by default.
+    if (elem)
+      CPPUNIT_ASSERT(elem->contains_point(p));
+  }
+
+  void testLocatorOnOffsetC0Polyhedron()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+
+    // Elements well away from the origin of physical space
+    MeshTools::Generation::build_cube (mesh, 2, 2, 2,
+                                       2., 3., 4., 5., 6., 7.,
+                                       C0POLYHEDRON);
+
+    std::unique_ptr<PointLocatorBase> locator = mesh.sub_point_locator();
+
+    if (!mesh.is_serial())
+      locator->enable_out_of_mesh_mode();
+
+    for (const auto & elem : mesh.active_local_element_ptr_range())
+      {
+        const Point p = elem->vertex_average();
+        CPPUNIT_ASSERT(elem->contains_point(p));
+
+        LIBMESH_ASSERT_FP_EQUAL(0, (FEMap::inverse_map(3, elem, p) - p).norm(),
+                                TOLERANCE*TOLERANCE);
+      }
+
+    // Look up a point which is in just one of the eight elements
+    const Point p(2.3, 4.3, 6.3);
+    const Elem * elem = (*locator)(p);
+
+    bool found_elem = elem;
+    if (!mesh.is_serial())
+      mesh.comm().max(found_elem);
+
+    CPPUNIT_ASSERT(found_elem);
     if (elem)
       CPPUNIT_ASSERT(elem->contains_point(p));
   }

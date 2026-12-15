@@ -1535,6 +1535,12 @@ Point FEMap::inverse_map (const unsigned int dim,
   // Start logging the map inversion.
   LOG_ONE_ENTITY_SCOPE("inverse_map()", "FEMap");
 
+  // The reference space of a C0 polyhedron is its physical space, so
+  // there is nothing to invert.  Newton iteration would start from the
+  // origin, which need not be anywhere near the element.
+  if (elem->type() == C0POLYHEDRON)
+    return physical_point;
+
   // How much did the point on the reference
   // element change by in this Newton step?
   Real inverse_map_error = 0.;
