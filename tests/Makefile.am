@@ -477,6 +477,17 @@ kokkos_unit_test_depfiles = # empty, append below
 # Build the Kokkos tests with the same mode-suffixed naming as the
 # original libMesh unit test executables, while still compiling with
 # the Kokkos device compiler and mode-specific flags.
+#
+# KOKKOS_LDFLAGS and KOKKOS_LIBS locate and link the Kokkos library.
+# The host compiler accepts them, so libmesh_optional_LIBS carries
+# them to applications that link libMesh. KOKKOS_CXX links these
+# executables, so their links also need:
+# - KOKKOS_DEVICE_LDFLAGS, the flags that only KOKKOS_CXX accepts.
+#   For example, nvcc needs --forward-unknown-to-host-compiler to
+#   pass -Wl, flags to the host compiler.
+# - KOKKOS_MPI_LDFLAGS, because KOKKOS_CXX need not be the MPI wrapper.
+# libmesh-config --kokkos-ldflags returns KOKKOS_DEVICE_LDFLAGS,
+# KOKKOS_LDFLAGS, and KOKKOS_MPI_LDFLAGS.
 unit_tests_kokkos_dbg_object = unit_tests_kokkos_dbg-driver_kokkos.$(OBJEXT)
 unit_tests_kokkos_devel_object = unit_tests_kokkos_devel-driver_kokkos.$(OBJEXT)
 unit_tests_kokkos_prof_object = unit_tests_kokkos_prof-driver_kokkos.$(OBJEXT)
