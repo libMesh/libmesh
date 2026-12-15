@@ -366,13 +366,22 @@ void add_element_system(FEMSystem & _sys,
 
     if (_get_jacobian)
       {
-        // A statically condensed matrix accumulates the element matrices of each element
+        // A statically condensed (SC) matrix accumulates the element matrices of each element. It
+        // maps each entry of an element matrix to the per-element matrices Auu, Auc, Acu, and Acc.
+        // Here 'u' means uncondensed and 'c' means condensed. At the end of assembly, these
+        // matrices build a logically global Schur complement. So generally, the mapping needs the
+        // current element. However, in this class, lack of an element indicates purely
+        // SCALAR-SCALAR dof coupling. Static condensation can handle this coupling without an
+        // element. SCALAR dofs are always uncondensed, so the condensed matrix always includes
+        // their indices. Consequently, it's safe to clear the current element in the SC matrix.
+        // Then add_matrix() routes directly to global condensed matrix storage
         if (_sys.has_static_condensation())
           {
-            if (!_femcontext.has_elem())
-              libmesh_not_implemented_msg(
-                  "Static condensation does not support nonlocal Jacobian terms");
-            _sys.get_static_condensation().set_current_elem(_femcontext.get_elem());
+            auto & sc = _sys.get_static_condensation();
+            if (_femcontext.has_elem())
+              sc.set_current_elem(_femcontext.get_elem());
+            else
+              sc.clear_current_elem();
           }
         _sys.get_system_matrix().add_matrix (_femcontext.get_elem_jacobian(),
                                              _femcontext.get_dof_indices());

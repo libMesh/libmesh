@@ -179,6 +179,13 @@ public:
   void set_current_elem(const Elem & elem);
 
   /**
+   * Clear the current element. Until the next \p set_current_elem() call, \p add and \p add_matrix
+   * add directly to the condensed matrix, so each entry must couple two uncondensed degrees of
+   * freedom. Nonlocal terms couple only SCALAR degrees of freedom, which are never condensed
+   */
+  void clear_current_elem();
+
+  /**
    * Get the preconditioning wrapper
    */
   StaticCondensationPreconditioner & get_preconditioner() { return *_scp; }
@@ -280,6 +287,11 @@ private:
   /// Adds \p value to the entry of global indices \p global_i and \p global_j in the block data of
   /// the current element
   void add_to_current_elem(dof_id_type global_i, dof_id_type global_j, Number value);
+
+  /// Adds \p value to the condensed matrix entry of global indices \p full_i and \p full_j,
+  /// neither of which may be condensed. As in \p add_to_current_elem(), an entry of a degree of
+  /// freedom that the parent space eliminates is dropped
+  void add_to_condensed_mat(dof_id_type full_i, dof_id_type full_j, Number value);
 
   /// The matrix data of the current element
   MatrixData * _current_matrix_data;
@@ -422,6 +434,7 @@ public:
   void apply(const NumericVector<Number> &, NumericVector<Number> &) { libmesh_not_implemented(); }
 
   void set_current_elem(const Elem &) {}
+  void clear_current_elem() {}
   void dont_condense_vars(const std::unordered_set<unsigned int> &) {}
 };
 }

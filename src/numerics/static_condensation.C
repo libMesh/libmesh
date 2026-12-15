@@ -289,6 +289,27 @@ void StaticCondensation::set_current_elem(const Elem & elem)
   _current_dof_data = &libmesh_map_find(_reduced_dof_map._elem_to_dof_data, elem.id());
 }
 
+void StaticCondensation::clear_current_elem()
+{
+  _current_matrix_data = nullptr;
+  _current_dof_data = nullptr;
+}
+
+void StaticCondensation::add_to_condensed_mat(const dof_id_type full_i,
+                                              const dof_id_type full_j,
+                                              const Number value)
+{
+  if (this->parent_eliminates(full_i, full_j))
+    return;
+
+  const auto reduced_i = _reduced_dof_map.find_reduced_dof(full_i);
+  const auto reduced_j = _reduced_dof_map.find_reduced_dof(full_j);
+  libmesh_assert_msg(reduced_i != DofObject::invalid_id && reduced_j != DofObject::invalid_id,
+                     "Without a current element, only uncondensed entries may be added to a "
+                     "statically condensed matrix");
+  _reduced_sys_mat->add(reduced_i, reduced_j, value);
+}
+
 void StaticCondensation::add_to_current_elem(const dof_id_type global_i,
                                              const dof_id_type global_j,
                                              const Number value)
@@ -333,8 +354,10 @@ void StaticCondensation::add(const numeric_index_type i,
                              const numeric_index_type j,
                              const Number value)
 {
-  libmesh_assert(_current_matrix_data);
-  this->add_to_current_elem(i, j, value);
+  if (_current_matrix_data)
+    this->add_to_current_elem(i, j, value);
+  else
+    this->add_to_condensed_mat(i, j, value);
 }
 
 void StaticCondensation::add_matrix(const DenseMatrix<Number> & dm,
@@ -344,10 +367,9 @@ void StaticCondensation::add_matrix(const DenseMatrix<Number> & dm,
   if (rows.empty() || cols.empty())
     return;
 
-  libmesh_assert(_current_matrix_data);
   for (const auto i : make_range(dm.m()))
     for (const auto j : make_range(dm.n()))
-      this->add_to_current_elem(rows[i], cols[j], dm(i, j));
+      this->add(rows[i], cols[j], dm(i, j));
 }
 
 void StaticCondensation::add_matrix(const DenseMatrix<Number> & dm,

@@ -486,6 +486,93 @@ private:
   /// The only variable
   static constexpr unsigned int _u = 0;
 };
+
+/**
+ * The steady nonlinear problem -div((1 + u^2) grad u) + u_x = lambda with the SCALAR equation
+ * lambda = 1, which is a nonlocal term. The element terms couple u to lambda
+ */
+class ScalarSourceFEMSystem : public FEMSystem
+{
+public:
+  ScalarSourceFEMSystem(EquationSystems & es, const std::string & name, unsigned int number)
+    : FEMSystem(es, name, number)
+  {
+  }
+
+  virtual void init_context(DiffContext & context) override
+  {
+    FEMContext & c = cast_ref<FEMContext &>(context);
+    FEBase * fe;
+    c.get_element_fe(_u, fe);
+    fe->get_JxW();
+    fe->get_phi();
+    fe->get_dphi();
+
+    // FEMSystem reinitializes the side FE on boundary sides, which have no terms here
+    FEBase * side_fe;
+    c.get_side_fe(_u, side_fe);
+    side_fe->get_nothing();
+
+    // FEMSystem also reinitializes the FE objects of the SCALAR variable, whose values come from
+    // its dofs
+    FEBase * scalar_fe;
+    c.get_element_fe(_lambda, scalar_fe);
+    scalar_fe->get_nothing();
+    c.get_side_fe(_lambda, scalar_fe);
+    scalar_fe->get_nothing();
+  }
+
+  virtual bool element_time_derivative(bool request_jacobian, DiffContext & context) override
+  {
+    FEMContext & c = cast_ref<FEMContext &>(context);
+    FEBase * fe;
+    c.get_element_fe(_u, fe);
+    const auto & JxW = fe->get_JxW();
+    const auto & phi = fe->get_phi();
+    const auto & dphi = fe->get_dphi();
+    const Number lambda = c.get_elem_solution(_lambda)(0);
+    const Real d = c.get_elem_solution_derivative();
+    auto & F = c.get_elem_residual(_u);
+    auto & Kuu = c.get_elem_jacobian(_u, _u);
+    auto & Kul = c.get_elem_jacobian(_u, _lambda);
+    const auto n = c.n_dof_indices(_u);
+    for (const auto qp : index_range(JxW))
+      {
+        const Number u = c.interior_value(_u, qp);
+        const Gradient grad_u = c.interior_gradient(_u, qp);
+        const Number k = 1. + u * u;
+        for (const auto i : make_range(n))
+          {
+            F(i) += JxW[qp] * (k * grad_u * dphi[i][qp] + (grad_u(0) - lambda) * phi[i][qp]);
+            if (request_jacobian)
+              {
+                for (const auto j : make_range(n))
+                  Kuu(i, j) += d * JxW[qp] *
+                               (k * dphi[j][qp] * dphi[i][qp] +
+                                2. * u * phi[j][qp] * (grad_u * dphi[i][qp]) +
+                                dphi[j][qp](0) * phi[i][qp]);
+                Kul(i, 0) -= d * JxW[qp] * phi[i][qp];
+              }
+          }
+      }
+    return request_jacobian;
+  }
+
+  virtual bool nonlocal_time_derivative(bool request_jacobian, DiffContext & context) override
+  {
+    FEMContext & c = cast_ref<FEMContext &>(context);
+    c.get_elem_residual(_lambda)(0) += c.get_elem_solution(_lambda)(0) - 1.;
+    if (request_jacobian)
+      c.get_elem_jacobian(_lambda, _lambda)(0, 0) += c.get_elem_solution_derivative();
+    return request_jacobian;
+  }
+
+private:
+  /// The field variable
+  static constexpr unsigned int _u = 0;
+  /// The SCALAR variable
+  static constexpr unsigned int _lambda = 1;
+};
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -509,6 +596,7 @@ public:
 #ifdef LIBMESH_HAVE_EIGEN
   CPPUNIT_TEST(testCondensedReducedSolve);
   CPPUNIT_TEST(testCondensedReducedDiffSolve);
+  CPPUNIT_TEST(testCondensedNonlocalJacobian);
 #ifdef LIBMESH_ENABLE_EXCEPTIONS
   CPPUNIT_TEST(testCondensedConstrainingDof);
 #endif
@@ -985,6 +1073,91 @@ private:
 #endif
 
     this->reduced_diff_solve(/*condense=*/true);
+  }
+#endif
+
+#ifdef LIBMESH_HAVE_EIGEN
+  /**
+   * A nonlocal Jacobian couples only SCALAR degrees of freedom, which static condensation does
+   * not condense. A condensed solve, with and without constraint elimination, must give the
+   * solution of the solve without condensation
+   */
+  void testCondensedNonlocalJacobian()
+  {
+    LOG_UNIT_TEST;
+
+#if !defined(LIBMESH_PETSC_HAVE_MUMPS) && !defined(LIBMESH_PETSC_HAVE_SUPERLU_DIST)
+    // The solves use LU, which needs a parallel direct solver when the matrices are distributed
+    if (TestCommWorld->size() > 1)
+      return;
+#endif
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD9);
+
+    EquationSystems es(mesh);
+    auto & full_sys = es.add_system<ScalarSourceFEMSystem>("full");
+    auto & sc_sys = es.add_system<ScalarSourceFEMSystem>("sc");
+    auto & ce_sys = es.add_system<ScalarSourceFEMSystem>("ce");
+    sc_sys.create_static_condensation();
+    ce_sys.create_constraint_elimination();
+    ce_sys.create_static_condensation();
+
+    for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
+      {
+        // The QUAD9 interior node holds a SECOND LAGRANGE dof to condense
+        const auto u = sys->add_variable("u", SECOND, LAGRANGE);
+        sys->add_variable("lambda", FIRST, SCALAR);
+        sys->get_dof_map().add_dirichlet_boundary(
+            DirichletBoundary({3}, {u}, ConstFunction<Number>(2.)));
+
+        sys->time_solver = std::make_unique<SteadySolver>(*sys);
+        sys->time_solver->diff_solver() = std::make_unique<NewtonSolver>(*sys);
+        auto & solver = *sys->time_solver->diff_solver();
+        solver.relative_residual_tolerance = TOLERANCE * TOLERANCE;
+        solver.absolute_residual_tolerance = 0;
+        solver.relative_step_tolerance = 0;
+        solver.absolute_step_tolerance = 0;
+      }
+
+    refine_interior_element(mesh);
+
+    // The condensed problems are solved exactly, so each outer Krylov solve needs one iteration.
+    // The solver of a condensed problem appends "condensed_" to the system prefix
+    const std::vector<std::pair<const char *, const char *>> options = {
+        {"-full_pc_type", "lu"},
+        {"-sc_ksp_type", "preonly"},
+        {"-sc_condensed_pc_type", "lu"},
+        {"-ce_ksp_type", "preonly"},
+        {"-ce_condensed_pc_type", "lu"}};
+    for (const auto & [name, value] : options)
+      LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
+
+    for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
+      sys->prefix_with_name(true);
+
+    es.init();
+
+    for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
+      sys->solve();
+
+    for (const auto & [name, value] : options)
+      {
+        libmesh_ignore(value);
+        LibmeshPetscCall2(mesh.comm(), PetscOptionsClearValue(nullptr, name));
+      }
+
+    const auto & dof_map = full_sys.get_dof_map();
+    std::vector<dof_id_type> scalar_dofs;
+    dof_map.SCALAR_dof_indices(scalar_dofs, 1);
+    libmesh_assert_equal_to(scalar_dofs.size(), 1);
+    if (dof_map.local_index(scalar_dofs[0]))
+      LIBMESH_ASSERT_NUMBERS_EQUAL(
+          1., (*full_sys.solution)(scalar_dofs[0]), std::sqrt(TOLERANCE) * TOLERANCE);
+    for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+      for (auto * sys : {&sc_sys, &ce_sys})
+        LIBMESH_ASSERT_NUMBERS_EQUAL(
+            (*full_sys.solution)(i), (*sys->solution)(i), std::sqrt(TOLERANCE) * TOLERANCE);
   }
 #endif
 
