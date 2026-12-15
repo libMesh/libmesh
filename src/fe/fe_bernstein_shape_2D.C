@@ -96,6 +96,16 @@ std::pair<unsigned int, unsigned int> quad_i0_i1 (const unsigned int i,
   return std::make_pair(i0, i1);
 }
 
+// First order shapes on the serendipity quadrilaterals are just the
+// bilinear QUAD4 ones
+ElemType bernstein_2D_shape_type(const ElemType type, const Order totalorder)
+{
+  if (totalorder == FIRST && (type == QUAD8 || type == QUADSHELL8))
+    return QUAD4;
+
+  return type;
+}
+
 }
 
 namespace libMesh
@@ -114,10 +124,10 @@ Real FE<2,BERNSTEIN>::shape(const Elem * elem,
 {
   libmesh_assert(elem);
 
-  const ElemType type = elem->type();
-
   const Order totalorder =
     order + add_p_level*elem->p_level();
+
+  const ElemType type = bernstein_2D_shape_type(elem->type(), totalorder);
 
   // Declare that we are using our own special power function
   // from the Utility namespace.  This saves typing later.
@@ -441,10 +451,10 @@ Real FE<2,BERNSTEIN>::shape_deriv(const Elem * elem,
 {
   libmesh_assert(elem);
 
-  const ElemType type = elem->type();
-
   const Order totalorder =
     order + add_p_level*elem->p_level();
+
+  const ElemType type = bernstein_2D_shape_type(elem->type(), totalorder);
 
   switch (type)
     {
@@ -590,10 +600,10 @@ Real FE<2,BERNSTEIN>::shape_second_deriv(const Elem * elem,
 {
   libmesh_assert(elem);
 
-  const ElemType type = elem->type();
-
   const Order totalorder =
     order + add_p_level*elem->p_level();
+
+  const ElemType type = bernstein_2D_shape_type(elem->type(), totalorder);
 
   switch (type)
     {
