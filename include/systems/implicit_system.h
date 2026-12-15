@@ -352,8 +352,11 @@ public:
    * The constraints that the solution of \p solve_linear_system() satisfies. A forward solve finds
    * a solution, which satisfies the generally inhomogeneous constraints \f$ x = C y + h \f$.
    * Sensitivity and Newton-step solves find a difference of solutions, which satisfies the
-   * homogeneous constraints \f$ x = C y \f$. An adjoint solve for a quantity of interest \f$ q \f$
-   * finds a solution of the adjoint constraints \f$ x = C y + h_q \f$
+   * homogeneous constraints \f$ x = C y \f$. An adjoint solve for the quantity of interest of index
+   * \f$ q \f$ finds a solution of the adjoint constraints \f$ x = C y + h_q \f$. Each quantity of
+   * interest has its own \f$ h_q \f$. So an API that takes this enum must also take a quantity of
+   * interest index or a \p QoISet. That index or \p QoISet is valid and relevant only for
+   * \p ADJOINT
    */
   enum class SolutionConstraints
   {
