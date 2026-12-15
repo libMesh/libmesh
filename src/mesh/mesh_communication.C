@@ -1248,9 +1248,9 @@ void MeshCommunication::broadcast (MeshBase & mesh) const
   //
   // Broadcast higher-dimensional elements first, so that
   // lower-dimensional elements will see their interior parents
-  // already in place.  An interior parent may be on a finer level
-  // than its lower-dimensional element, so we loop over dimensions
-  // outside the loop over levels.
+  // already in place.  Level order alone is not enough: an interior
+  // parent can be on the same level as its lower-dimensional
+  // element but have a larger id.
   //
   // When restarting from a checkpoint, we may have elements which are
   // assigned to a processor but which have not yet been sent to that
@@ -1401,9 +1401,9 @@ void MeshCommunication::gather (const processor_id_type root_id, MeshBase & mesh
   //
   // Gather higher-dimensional elements first, so that
   // lower-dimensional elements will see their interior parents
-  // already in place.  An interior parent may be on a finer level
-  // than its lower-dimensional element, so we loop over dimensions
-  // outside the loop over levels.
+  // already in place.  Level order alone is not enough: an interior
+  // parent can be on the same level as its lower-dimensional
+  // element but have a larger id.
   const unsigned int n_levels = MeshTools::n_levels(mesh);
 
   for (const auto dim : elem_dims_highest_first(mesh))

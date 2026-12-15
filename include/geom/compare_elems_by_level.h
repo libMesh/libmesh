@@ -39,9 +39,8 @@ namespace libMesh {
  * then by level.  This guarantees when traversing the set from
  * beginning to end the lower level (parent) elements are
  * encountered first, and interior parents are encountered before
- * the lower-dimensional elements that link to them.  An interior
- * parent may be on a finer level than its lower-dimensional
- * element, so dimension takes precedence over level.
+ * the lower-dimensional elements that link to them, whatever
+ * their levels and ids.
  */
 struct CompareElemIdsByLevel
 {
