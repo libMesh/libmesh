@@ -221,6 +221,7 @@ unsigned int BERNSTEIN_n_dofs_at_node(const ElemType t,
           libmesh_error_msg("ERROR: Invalid node ID " << n << " selected for EDGE4!");
         }
     case TRI3:
+    case TRISHELL3:
       libmesh_assert_less (n, 3);
       libmesh_assert_less (o, 2);
       libmesh_fallthrough();
@@ -247,14 +248,17 @@ unsigned int BERNSTEIN_n_dofs_at_node(const ElemType t,
           libmesh_error_msg("ERROR: Invalid node ID " << n << " selected for TRI!");
         }
     case QUAD4:
+    case QUADSHELL4:
       libmesh_assert_less (n, 4);
       libmesh_assert_less (o, 2);
       libmesh_fallthrough();
     case QUAD8:
+    case QUADSHELL8:
       libmesh_assert_less (n, 8);
       libmesh_assert_less (o, 3);
       libmesh_fallthrough();
     case QUAD9:
+    case QUADSHELL9:
       {
         switch (n)
           {
