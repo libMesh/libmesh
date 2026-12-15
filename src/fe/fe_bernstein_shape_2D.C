@@ -441,6 +441,7 @@ Real FE<2,BERNSTEIN>::shape_deriv(const Elem * elem,
     {
       // Hierarchic shape functions on the quadrilateral.
     case QUAD4:
+    case QUADSHELL4:
     case QUAD9:
     case QUADSHELL9:
       {
@@ -569,6 +570,7 @@ Real FE<2,BERNSTEIN>::shape_second_deriv(const Elem * elem,
     {
       // Hierarchic shape functions on the quadrilateral.
     case QUAD4:
+    case QUADSHELL4:
     case QUAD9:
     case QUADSHELL9:
       {
