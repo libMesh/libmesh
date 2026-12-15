@@ -35,9 +35,13 @@ namespace libMesh {
 
 /**
  * Specific weak ordering for Elem *'s to be used in a set.
- * We use the id, but first sort by level.  This guarantees
- * when traversing the set from beginning to end the lower
- * level (parent) elements are encountered first.
+ * We use the id, but first sort by dimension, highest first, and
+ * then by level.  This guarantees when traversing the set from
+ * beginning to end the lower level (parent) elements are
+ * encountered first, and interior parents are encountered before
+ * the lower-dimensional elements that link to them.  An interior
+ * parent may be on a finer level than its lower-dimensional
+ * element, so dimension takes precedence over level.
  */
 struct CompareElemIdsByLevel
 {
@@ -46,6 +50,11 @@ struct CompareElemIdsByLevel
   {
     libmesh_assert (a);
     libmesh_assert (b);
+    const unsigned short
+      ad = a->dim(),   bd = b->dim();
+    if (ad != bd)
+      return ad > bd;
+
     const unsigned int
       al = a->level(), bl = b->level();
     const dof_id_type
