@@ -374,8 +374,10 @@ unsigned int BERNSTEIN_n_dofs_per_elem(const ElemType t, const Order o)
 {
   switch (t)
     {
-    case NODEELEM:
     case EDGE2:
+      // With no mid-edge node, the interior dofs belong to the element
+      return o > 1 ? o - 1 : 0;
+    case NODEELEM:
     case EDGE3:
     case EDGE4:
       return 0;
