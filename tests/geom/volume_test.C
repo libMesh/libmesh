@@ -56,6 +56,7 @@ public:
   CPPUNIT_TEST( testC0PolygonQuad );
   CPPUNIT_TEST( testC0PolygonPentagon );
   CPPUNIT_TEST( testC0PolygonHexagon );
+  CPPUNIT_TEST( testC0PolygonRetriangulate );
   CPPUNIT_TEST( testC0PolyhedronCube );
   CPPUNIT_TEST( testC0PolyhedronHexagonalPrism );
   CPPUNIT_TEST_SUITE_END();
@@ -1207,6 +1208,11 @@ public:
     LIBMESH_ASSERT_FP_EQUAL(base_volume, derived_volume, TOLERANCE*TOLERANCE);
     LIBMESH_ASSERT_FP_EQUAL(derived_volume, expected_volume, TOLERANCE*TOLERANCE);
 
+    // Replacing the default triangulation shouldn't change our volume
+    cast_ptr<C0Polygon *>(elem)->retriangulate();
+    LIBMESH_ASSERT_FP_EQUAL(expected_volume, elem->volume(), TOLERANCE*TOLERANCE);
+    LIBMESH_ASSERT_FP_EQUAL(expected_volume, elem->Elem::volume(), TOLERANCE*TOLERANCE);
+
     this->testC0PolygonMethods(mesh, np);
   }
 
@@ -1236,7 +1242,47 @@ public:
     testC0Polygon({{0,0}, {1,0}, {1.5,0.5}, {1,1}, {0,1}, {-0.5, 0.5}}, 1.5);
   }
 
+  void testC0PolygonRetriangulate()
+  {
+    LOG_UNIT_TEST;
+
+    // A triangle with a hanging node, a nonconvex quadrilateral, and a
+    // convex quadrilateral flat enough that every vertex is nearly on
+    // the boundary of every ear
+    testRetriangulation({{0,0}, {2,0}, {4,0}, {2,10}}, 20);
+    testRetriangulation({{0,0}, {10,1}, {0,2}, {1,1}}, 9);
+    testRetriangulation({{0,0}, {1,0}, {1,1e-7}, {0,1e-7}}, 1e-7);
+  }
+
 protected:
+
+  // The triangles of a valid triangulation are all counter-clockwise,
+  // and their areas sum to the area of the polygon
+  void testRetriangulation(const std::vector<Point> & points,
+                           Real expected_area)
+  {
+    std::vector<std::unique_ptr<Node>> nodes;
+    C0Polygon polygon(points.size());
+    for (auto i : index_range(points))
+      {
+        nodes.push_back(Node::build(points[i], i));
+        polygon.set_node(i, nodes[i].get());
+      }
+
+    polygon.retriangulate();
+
+    Real area = 0;
+    for (auto t : make_range(polygon.n_subtriangles()))
+      {
+        const auto tri = polygon.subtriangle(t);
+        const Point v1 = points[tri[1]] - points[tri[0]];
+        const Point v2 = points[tri[2]] - points[tri[0]];
+        const Real triangle_area = v1.cross(v2)(2) / 2;
+        CPPUNIT_ASSERT_GREATER(Real(0), triangle_area);
+        area += triangle_area;
+      }
+    LIBMESH_ASSERT_FP_EQUAL(expected_area, area, TOLERANCE*TOLERANCE);
+  }
 
   // Helper function that is called by test_elem_invertible() to build an Elem
   // of the requested elem_type from the provided Points. Note: the
