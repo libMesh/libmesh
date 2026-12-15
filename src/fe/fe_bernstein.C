@@ -200,7 +200,7 @@ unsigned int BERNSTEIN_n_dofs_at_node(const ElemType t,
         case 1:
           return 1;
         case 2:
-          libmesh_assert (o>1);
+          libmesh_assert (o>0);
           return (o-1);
         default:
           libmesh_error_msg("ERROR: Invalid node ID " << n << " selected for EDGE2/3!");
@@ -212,10 +212,10 @@ unsigned int BERNSTEIN_n_dofs_at_node(const ElemType t,
         case 1:
           return 1;
         case 2:
-          libmesh_assert (o>2);
+          libmesh_assert (o>0);
           return (o-1)/2;  // floor
         case 3:
-          libmesh_assert (o>2);
+          libmesh_assert (o>0);
           return o/2;          // "ceiling", add extra DoFs here first
         default:
           libmesh_error_msg("ERROR: Invalid node ID " << n << " selected for EDGE4!");
