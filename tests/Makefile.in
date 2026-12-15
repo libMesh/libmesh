@@ -282,6 +282,7 @@ am__unit_tests_dbg_SOURCES_DIST = driver.C libmesh_cppunit.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -414,6 +415,7 @@ am__objects_2 = unit_tests_dbg-driver.$(OBJEXT) \
 	partitioning/unit_tests_dbg-sfc_partitioner_test.$(OBJEXT) \
 	quadrature/unit_tests_dbg-quadrature_test.$(OBJEXT) \
 	solvers/unit_tests_dbg-first_order_unsteady_solver_test.$(OBJEXT) \
+	solvers/unit_tests_dbg-petsc_null_space_test.$(OBJEXT) \
 	solvers/unit_tests_dbg-second_order_unsteady_solver_test.$(OBJEXT) \
 	systems/unit_tests_dbg-constraint_operator_test.$(OBJEXT) \
 	systems/unit_tests_dbg-dirichlet_constraint_values_test.$(OBJEXT) \
@@ -514,6 +516,7 @@ am__unit_tests_devel_SOURCES_DIST = driver.C libmesh_cppunit.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -645,6 +648,7 @@ am__objects_4 = unit_tests_devel-driver.$(OBJEXT) \
 	partitioning/unit_tests_devel-sfc_partitioner_test.$(OBJEXT) \
 	quadrature/unit_tests_devel-quadrature_test.$(OBJEXT) \
 	solvers/unit_tests_devel-first_order_unsteady_solver_test.$(OBJEXT) \
+	solvers/unit_tests_devel-petsc_null_space_test.$(OBJEXT) \
 	solvers/unit_tests_devel-second_order_unsteady_solver_test.$(OBJEXT) \
 	systems/unit_tests_devel-constraint_operator_test.$(OBJEXT) \
 	systems/unit_tests_devel-dirichlet_constraint_values_test.$(OBJEXT) \
@@ -763,6 +767,7 @@ am__unit_tests_oprof_SOURCES_DIST = driver.C libmesh_cppunit.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -894,6 +899,7 @@ am__objects_6 = unit_tests_oprof-driver.$(OBJEXT) \
 	partitioning/unit_tests_oprof-sfc_partitioner_test.$(OBJEXT) \
 	quadrature/unit_tests_oprof-quadrature_test.$(OBJEXT) \
 	solvers/unit_tests_oprof-first_order_unsteady_solver_test.$(OBJEXT) \
+	solvers/unit_tests_oprof-petsc_null_space_test.$(OBJEXT) \
 	solvers/unit_tests_oprof-second_order_unsteady_solver_test.$(OBJEXT) \
 	systems/unit_tests_oprof-constraint_operator_test.$(OBJEXT) \
 	systems/unit_tests_oprof-dirichlet_constraint_values_test.$(OBJEXT) \
@@ -990,6 +996,7 @@ am__unit_tests_opt_SOURCES_DIST = driver.C libmesh_cppunit.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -1121,6 +1128,7 @@ am__objects_8 = unit_tests_opt-driver.$(OBJEXT) \
 	partitioning/unit_tests_opt-sfc_partitioner_test.$(OBJEXT) \
 	quadrature/unit_tests_opt-quadrature_test.$(OBJEXT) \
 	solvers/unit_tests_opt-first_order_unsteady_solver_test.$(OBJEXT) \
+	solvers/unit_tests_opt-petsc_null_space_test.$(OBJEXT) \
 	solvers/unit_tests_opt-second_order_unsteady_solver_test.$(OBJEXT) \
 	systems/unit_tests_opt-constraint_operator_test.$(OBJEXT) \
 	systems/unit_tests_opt-dirichlet_constraint_values_test.$(OBJEXT) \
@@ -1217,6 +1225,7 @@ am__unit_tests_prof_SOURCES_DIST = driver.C libmesh_cppunit.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -1348,6 +1357,7 @@ am__objects_10 = unit_tests_prof-driver.$(OBJEXT) \
 	partitioning/unit_tests_prof-sfc_partitioner_test.$(OBJEXT) \
 	quadrature/unit_tests_prof-quadrature_test.$(OBJEXT) \
 	solvers/unit_tests_prof-first_order_unsteady_solver_test.$(OBJEXT) \
+	solvers/unit_tests_prof-petsc_null_space_test.$(OBJEXT) \
 	solvers/unit_tests_prof-second_order_unsteady_solver_test.$(OBJEXT) \
 	systems/unit_tests_prof-constraint_operator_test.$(OBJEXT) \
 	systems/unit_tests_prof-dirichlet_constraint_values_test.$(OBJEXT) \
@@ -1981,14 +1991,19 @@ am__depfiles_remade = ./$(DEPDIR)/unit_tests_dbg-driver.Po \
 	quadrature/$(DEPDIR)/unit_tests_opt-quadrature_test.Po \
 	quadrature/$(DEPDIR)/unit_tests_prof-quadrature_test.Po \
 	solvers/$(DEPDIR)/unit_tests_dbg-first_order_unsteady_solver_test.Po \
+	solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po \
 	solvers/$(DEPDIR)/unit_tests_dbg-second_order_unsteady_solver_test.Po \
 	solvers/$(DEPDIR)/unit_tests_devel-first_order_unsteady_solver_test.Po \
+	solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po \
 	solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Po \
 	solvers/$(DEPDIR)/unit_tests_oprof-first_order_unsteady_solver_test.Po \
+	solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po \
 	solvers/$(DEPDIR)/unit_tests_oprof-second_order_unsteady_solver_test.Po \
 	solvers/$(DEPDIR)/unit_tests_opt-first_order_unsteady_solver_test.Po \
+	solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po \
 	solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Po \
 	solvers/$(DEPDIR)/unit_tests_prof-first_order_unsteady_solver_test.Po \
+	solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po \
 	solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Po \
 	systems/$(DEPDIR)/unit_tests_dbg-constraint_operator_test.Po \
 	systems/$(DEPDIR)/unit_tests_dbg-dirichlet_constraint_values_test.Po \
@@ -2634,6 +2649,7 @@ unit_tests_sources = driver.C libmesh_cppunit.h stream_redirector.h \
 	partitioning/sfc_partitioner_test.C \
 	quadrature/quadrature_test.C solvers/time_solver_test_common.h \
 	solvers/first_order_unsteady_solver_test.C \
+	solvers/petsc_null_space_test.C \
 	solvers/second_order_unsteady_solver_test.C \
 	systems/constraint_operator_test.C \
 	systems/dirichlet_constraint_values_test.C \
@@ -3251,6 +3267,8 @@ solvers/$(DEPDIR)/$(am__dirstamp):
 	@: >>solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_dbg-first_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
+solvers/unit_tests_dbg-petsc_null_space_test.$(OBJEXT):  \
+	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_dbg-second_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 systems/$(am__dirstamp):
@@ -3548,6 +3566,8 @@ quadrature/unit_tests_devel-quadrature_test.$(OBJEXT):  \
 	quadrature/$(am__dirstamp) \
 	quadrature/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_devel-first_order_unsteady_solver_test.$(OBJEXT):  \
+	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
+solvers/unit_tests_devel-petsc_null_space_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_devel-second_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
@@ -3869,6 +3889,8 @@ quadrature/unit_tests_oprof-quadrature_test.$(OBJEXT):  \
 	quadrature/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_oprof-first_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
+solvers/unit_tests_oprof-petsc_null_space_test.$(OBJEXT):  \
+	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_oprof-second_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 systems/unit_tests_oprof-constraint_operator_test.$(OBJEXT):  \
@@ -4149,6 +4171,8 @@ quadrature/unit_tests_opt-quadrature_test.$(OBJEXT):  \
 	quadrature/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_opt-first_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
+solvers/unit_tests_opt-petsc_null_space_test.$(OBJEXT):  \
+	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_opt-second_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 systems/unit_tests_opt-constraint_operator_test.$(OBJEXT):  \
@@ -4428,6 +4452,8 @@ quadrature/unit_tests_prof-quadrature_test.$(OBJEXT):  \
 	quadrature/$(am__dirstamp) \
 	quadrature/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_prof-first_order_unsteady_solver_test.$(OBJEXT):  \
+	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
+solvers/unit_tests_prof-petsc_null_space_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
 solvers/unit_tests_prof-second_order_unsteady_solver_test.$(OBJEXT):  \
 	solvers/$(am__dirstamp) solvers/$(DEPDIR)/$(am__dirstamp)
@@ -5080,14 +5106,19 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@quadrature/$(DEPDIR)/unit_tests_opt-quadrature_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@quadrature/$(DEPDIR)/unit_tests_prof-quadrature_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_dbg-first_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_dbg-second_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_devel-first_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_oprof-first_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_oprof-second_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_opt-first_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_prof-first_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@systems/$(DEPDIR)/unit_tests_dbg-constraint_operator_test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@systems/$(DEPDIR)/unit_tests_dbg-dirichlet_constraint_values_test.Po@am__quote@ # am--include-marker
@@ -6855,6 +6886,20 @@ solvers/unit_tests_dbg-first_order_unsteady_solver_test.obj: solvers/first_order
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/first_order_unsteady_solver_test.C' object='solvers/unit_tests_dbg-first_order_unsteady_solver_test.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_dbg-first_order_unsteady_solver_test.obj `if test -f 'solvers/first_order_unsteady_solver_test.C'; then $(CYGPATH_W) 'solvers/first_order_unsteady_solver_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/first_order_unsteady_solver_test.C'; fi`
+
+solvers/unit_tests_dbg-petsc_null_space_test.o: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_dbg-petsc_null_space_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Tpo -c -o solvers/unit_tests_dbg-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_dbg-petsc_null_space_test.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_dbg-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+
+solvers/unit_tests_dbg-petsc_null_space_test.obj: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_dbg-petsc_null_space_test.obj -MD -MP -MF solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Tpo -c -o solvers/unit_tests_dbg-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_dbg-petsc_null_space_test.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_dbg-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
 
 solvers/unit_tests_dbg-second_order_unsteady_solver_test.o: solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_dbg_CPPFLAGS) $(CPPFLAGS) $(unit_tests_dbg_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_dbg-second_order_unsteady_solver_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_dbg-second_order_unsteady_solver_test.Tpo -c -o solvers/unit_tests_dbg-second_order_unsteady_solver_test.o `test -f 'solvers/second_order_unsteady_solver_test.C' || echo '$(srcdir)/'`solvers/second_order_unsteady_solver_test.C
@@ -8746,6 +8791,20 @@ solvers/unit_tests_devel-first_order_unsteady_solver_test.obj: solvers/first_ord
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_devel-first_order_unsteady_solver_test.obj `if test -f 'solvers/first_order_unsteady_solver_test.C'; then $(CYGPATH_W) 'solvers/first_order_unsteady_solver_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/first_order_unsteady_solver_test.C'; fi`
 
+solvers/unit_tests_devel-petsc_null_space_test.o: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_devel-petsc_null_space_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Tpo -c -o solvers/unit_tests_devel-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_devel-petsc_null_space_test.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_devel-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+
+solvers/unit_tests_devel-petsc_null_space_test.obj: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_devel-petsc_null_space_test.obj -MD -MP -MF solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Tpo -c -o solvers/unit_tests_devel-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_devel-petsc_null_space_test.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_devel-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+
 solvers/unit_tests_devel-second_order_unsteady_solver_test.o: solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_devel_CPPFLAGS) $(CPPFLAGS) $(unit_tests_devel_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_devel-second_order_unsteady_solver_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Tpo -c -o solvers/unit_tests_devel-second_order_unsteady_solver_test.o `test -f 'solvers/second_order_unsteady_solver_test.C' || echo '$(srcdir)/'`solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Tpo solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Po
@@ -10635,6 +10694,20 @@ solvers/unit_tests_oprof-first_order_unsteady_solver_test.obj: solvers/first_ord
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/first_order_unsteady_solver_test.C' object='solvers/unit_tests_oprof-first_order_unsteady_solver_test.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_oprof-first_order_unsteady_solver_test.obj `if test -f 'solvers/first_order_unsteady_solver_test.C'; then $(CYGPATH_W) 'solvers/first_order_unsteady_solver_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/first_order_unsteady_solver_test.C'; fi`
+
+solvers/unit_tests_oprof-petsc_null_space_test.o: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_oprof-petsc_null_space_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Tpo -c -o solvers/unit_tests_oprof-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_oprof-petsc_null_space_test.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_oprof-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+
+solvers/unit_tests_oprof-petsc_null_space_test.obj: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_oprof-petsc_null_space_test.obj -MD -MP -MF solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Tpo -c -o solvers/unit_tests_oprof-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_oprof-petsc_null_space_test.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_oprof-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
 
 solvers/unit_tests_oprof-second_order_unsteady_solver_test.o: solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_oprof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_oprof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_oprof-second_order_unsteady_solver_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_oprof-second_order_unsteady_solver_test.Tpo -c -o solvers/unit_tests_oprof-second_order_unsteady_solver_test.o `test -f 'solvers/second_order_unsteady_solver_test.C' || echo '$(srcdir)/'`solvers/second_order_unsteady_solver_test.C
@@ -12526,6 +12599,20 @@ solvers/unit_tests_opt-first_order_unsteady_solver_test.obj: solvers/first_order
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_opt-first_order_unsteady_solver_test.obj `if test -f 'solvers/first_order_unsteady_solver_test.C'; then $(CYGPATH_W) 'solvers/first_order_unsteady_solver_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/first_order_unsteady_solver_test.C'; fi`
 
+solvers/unit_tests_opt-petsc_null_space_test.o: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_opt-petsc_null_space_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Tpo -c -o solvers/unit_tests_opt-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_opt-petsc_null_space_test.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_opt-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+
+solvers/unit_tests_opt-petsc_null_space_test.obj: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_opt-petsc_null_space_test.obj -MD -MP -MF solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Tpo -c -o solvers/unit_tests_opt-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_opt-petsc_null_space_test.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_opt-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+
 solvers/unit_tests_opt-second_order_unsteady_solver_test.o: solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_opt_CPPFLAGS) $(CPPFLAGS) $(unit_tests_opt_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_opt-second_order_unsteady_solver_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Tpo -c -o solvers/unit_tests_opt-second_order_unsteady_solver_test.o `test -f 'solvers/second_order_unsteady_solver_test.C' || echo '$(srcdir)/'`solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Tpo solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Po
@@ -14416,6 +14503,20 @@ solvers/unit_tests_prof-first_order_unsteady_solver_test.obj: solvers/first_orde
 @AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_prof-first_order_unsteady_solver_test.obj `if test -f 'solvers/first_order_unsteady_solver_test.C'; then $(CYGPATH_W) 'solvers/first_order_unsteady_solver_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/first_order_unsteady_solver_test.C'; fi`
 
+solvers/unit_tests_prof-petsc_null_space_test.o: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_prof-petsc_null_space_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Tpo -c -o solvers/unit_tests_prof-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_prof-petsc_null_space_test.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_prof-petsc_null_space_test.o `test -f 'solvers/petsc_null_space_test.C' || echo '$(srcdir)/'`solvers/petsc_null_space_test.C
+
+solvers/unit_tests_prof-petsc_null_space_test.obj: solvers/petsc_null_space_test.C
+@am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_prof-petsc_null_space_test.obj -MD -MP -MF solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Tpo -c -o solvers/unit_tests_prof-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+@am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Tpo solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	$(AM_V_CXX)source='solvers/petsc_null_space_test.C' object='solvers/unit_tests_prof-petsc_null_space_test.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCXX_FALSE@	DEPDIR=$(DEPDIR) $(CXXDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCXX_FALSE@	$(AM_V_CXX@am__nodep@)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -c -o solvers/unit_tests_prof-petsc_null_space_test.obj `if test -f 'solvers/petsc_null_space_test.C'; then $(CYGPATH_W) 'solvers/petsc_null_space_test.C'; else $(CYGPATH_W) '$(srcdir)/solvers/petsc_null_space_test.C'; fi`
+
 solvers/unit_tests_prof-second_order_unsteady_solver_test.o: solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_CXX)$(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(unit_tests_prof_CPPFLAGS) $(CPPFLAGS) $(unit_tests_prof_CXXFLAGS) $(CXXFLAGS) -MT solvers/unit_tests_prof-second_order_unsteady_solver_test.o -MD -MP -MF solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Tpo -c -o solvers/unit_tests_prof-second_order_unsteady_solver_test.o `test -f 'solvers/second_order_unsteady_solver_test.C' || echo '$(srcdir)/'`solvers/second_order_unsteady_solver_test.C
 @am__fastdepCXX_TRUE@	$(AM_V_at)$(am__mv) solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Tpo solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Po
@@ -15599,14 +15700,19 @@ distclean: distclean-am
 	-rm -f quadrature/$(DEPDIR)/unit_tests_opt-quadrature_test.Po
 	-rm -f quadrature/$(DEPDIR)/unit_tests_prof-quadrature_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_devel-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_opt-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_prof-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Po
 	-rm -f systems/$(DEPDIR)/unit_tests_dbg-constraint_operator_test.Po
 	-rm -f systems/$(DEPDIR)/unit_tests_dbg-dirichlet_constraint_values_test.Po
@@ -16321,14 +16427,19 @@ maintainer-clean: maintainer-clean-am
 	-rm -f quadrature/$(DEPDIR)/unit_tests_opt-quadrature_test.Po
 	-rm -f quadrature/$(DEPDIR)/unit_tests_prof-quadrature_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_dbg-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_devel-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_devel-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_devel-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_oprof-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_opt-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_opt-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_opt-second_order_unsteady_solver_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_prof-first_order_unsteady_solver_test.Po
+	-rm -f solvers/$(DEPDIR)/unit_tests_prof-petsc_null_space_test.Po
 	-rm -f solvers/$(DEPDIR)/unit_tests_prof-second_order_unsteady_solver_test.Po
 	-rm -f systems/$(DEPDIR)/unit_tests_dbg-constraint_operator_test.Po
 	-rm -f systems/$(DEPDIR)/unit_tests_dbg-dirichlet_constraint_values_test.Po

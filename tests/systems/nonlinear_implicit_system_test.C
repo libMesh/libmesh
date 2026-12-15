@@ -29,6 +29,14 @@
 #include <libmesh/equation_systems.h>
 #include <libmesh/mesh.h>
 #include <libmesh/mesh_generation.h>
+#include <libmesh/numeric_vector.h>
+#include <libmesh/dof_map.h>
+#include <libmesh/node.h>
+
+#ifdef LIBMESH_HAVE_PETSC
+#include <libmesh/petsc_matrix_base.h>
+#include <libmesh/petsc_vector.h>
+#endif
 
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
@@ -200,5 +208,120 @@ public:
 };
 
 CPPUNIT_TEST_SUITE_REGISTRATION(NonlinearImplicitSystemOperatorMatrixTest);
+
+#ifdef LIBMESH_HAVE_PETSC
+namespace
+{
+// Residual u and Jacobian I, so that a solve only needs to set up the
+// solver
+class IdentityResidualAndJacobian : public NonlinearImplicitSystem::ComputeResidualandJacobian
+{
+public:
+  virtual void residual_and_jacobian(const NumericVector<Number> & soln,
+                                     NumericVector<Number> * residual,
+                                     SparseMatrix<Number> * jacobian,
+                                     NonlinearImplicitSystem & sys) override
+  {
+    const auto & dof_map = sys.get_dof_map();
+    for (const auto i : make_range(dof_map.first_dof(), dof_map.end_dof()))
+      {
+        if (residual)
+          residual->set(i, soln(i));
+        if (jacobian)
+          jacobian->set(i, i, 1);
+      }
+  }
+};
+
+// The modes 1, x, and 2 + 3x of a linear Lagrange variable. The last
+// mode depends on the others.
+class DependentModes : public NonlinearImplicitSystem::ComputeVectorSubspace
+{
+public:
+  virtual void operator()(std::vector<NumericVector<Number> *> & sp,
+                          NonlinearImplicitSystem & sys) override
+  {
+    const std::vector<std::pair<Real, Real>> coefficients = {{1, 0}, {0, 1}, {2, 3}};
+    modes.clear();
+    sp.clear();
+    for (const auto & [constant, slope] : coefficients)
+      {
+        modes.push_back(sys.solution->zero_clone());
+        for (const Node * node : sys.get_mesh().local_node_ptr_range())
+          modes.back()->set(node->dof_number(sys.number(), 0, 0),
+                            constant + slope * (*node)(0));
+        modes.back()->close();
+        sp.push_back(modes.back().get());
+      }
+  }
+
+  std::vector<std::unique_ptr<NumericVector<Number>>> modes;
+};
+}
+
+class PetscNonlinearSolverNullSpaceTest : public CppUnit::TestCase
+{
+public:
+  LIBMESH_CPPUNIT_TEST_SUITE(PetscNonlinearSolverNullSpaceTest);
+
+  CPPUNIT_TEST(testDependentModes);
+
+  CPPUNIT_TEST_SUITE_END();
+
+public:
+  // The near nullspace that the solver attaches to the Jacobian must be
+  // an orthonormal basis of the span of the modes, with the dependent
+  // mode dropped.
+  void testDependentModes()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_line(mesh, 8, 0., 1., EDGE2);
+
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<NonlinearImplicitSystem>("sys");
+    sys.add_variable("u", FIRST, LAGRANGE);
+
+    IdentityResidualAndJacobian assembly;
+    DependentModes modes;
+    sys.nonlinear_solver->residual_and_jacobian_object = &assembly;
+    sys.nonlinear_solver->nearnullspace_object = &modes;
+
+    es.init();
+    sys.solve();
+
+    Mat J = cast_ref<PetscMatrixBase<Number> &>(sys.get_system_matrix()).mat();
+    MatNullSpace sp;
+    LibmeshPetscCall2((*TestCommWorld), MatGetNearNullSpace(J, &sp));
+    CPPUNIT_ASSERT(sp);
+
+    PetscBool has_const;
+    PetscInt n;
+    const Vec * vecs;
+    LibmeshPetscCall2((*TestCommWorld), MatNullSpaceGetVecs(sp, &has_const, &n, &vecs));
+    CPPUNIT_ASSERT_EQUAL(PetscInt(2), n);
+
+    std::vector<std::unique_ptr<PetscVector<Number>>> basis;
+    for (const auto i : make_range(n))
+      basis.push_back(std::make_unique<PetscVector<Number>>(vecs[i], *TestCommWorld));
+
+    for (const auto i : make_range(n))
+      for (const auto j : make_range(n))
+        LIBMESH_ASSERT_NUMBERS_EQUAL(Number(i == j), basis[i]->dot(*basis[j]), TOLERANCE * TOLERANCE);
+
+    // Each mode must lie in the span of the basis
+    for (const auto & mode : modes.modes)
+      {
+        auto remainder = mode->clone();
+        for (const auto & q : basis)
+          remainder->add(-q->dot(*mode), *q);
+        LIBMESH_ASSERT_FP_EQUAL(0, remainder->l2_norm() / mode->l2_norm(), TOLERANCE * TOLERANCE);
+      }
+  }
+};
+
+CPPUNIT_TEST_SUITE_REGISTRATION(PetscNonlinearSolverNullSpaceTest);
+#endif // LIBMESH_HAVE_PETSC
 
 #endif // LIBMESH_HAVE_PETSC || LIBMESH_TRILINOS_HAVE_NOX

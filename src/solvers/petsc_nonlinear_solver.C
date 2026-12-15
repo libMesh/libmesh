@@ -33,6 +33,7 @@
 #include "libmesh/solver_configuration.h"
 #include "libmesh/petscdmlibmesh.h"
 #include "libmesh/petsc_preconditioner.h"
+#include "libmesh/petsc_null_space.h"
 
 #if defined(LIBMESH_HAVE_PETSC_HYPRE) && PETSC_VERSION_LESS_THAN(3, 23, 0) &&                      \
     !PETSC_VERSION_LESS_THAN(3, 12, 0) && defined(PETSC_HAVE_HYPRE_DEVICE)
@@ -861,44 +862,16 @@ PetscNonlinearSolver<T>::build_mat_null_space(NonlinearImplicitSystem::ComputeVe
   else
     (*computeSubspace)(sp, this->system());
 
-  *msp = LIBMESH_PETSC_NULLPTR;
-  if (sp.size())
+  std::vector<Vec> modes;
+  for (auto * const v : sp)
     {
-      PetscInt nmodes = cast_int<PetscInt>(sp.size());
-
-      std::vector<Vec> modes(nmodes);
-      std::vector<PetscScalar> dots(nmodes);
-
-      for (PetscInt i=0; i<nmodes; ++i)
-        {
-          auto pv = cast_ptr<PetscVector<T> *>(sp[i]);
-
-          LibmeshPetscCall(VecDuplicate(pv->vec(), &modes[i]));
-
-          LibmeshPetscCall(VecCopy(pv->vec(), modes[i]));
-        }
-
-      // Normalize.
-      LibmeshPetscCall(VecNormalize(modes[0], LIBMESH_PETSC_NULLPTR));
-
-      for (PetscInt i=1; i<nmodes; i++)
-        {
-          // Orthonormalize vec[i] against vec[0:i-1]
-          LibmeshPetscCall(VecMDot(modes[i], i, modes.data(), dots.data()));
-
-          for (PetscInt j=0; j<i; j++)
-            dots[j] *= -1.;
-
-          LibmeshPetscCall(VecMAXPY(modes[i], i, dots.data(), modes.data()));
-
-          LibmeshPetscCall(VecNormalize(modes[i], LIBMESH_PETSC_NULLPTR));
-        }
-
-      LibmeshPetscCall(MatNullSpaceCreate(this->comm().get(), PETSC_FALSE, nmodes, modes.data(), msp));
-
-      for (PetscInt i=0; i<nmodes; ++i)
-        LibmeshPetscCall(VecDestroy(&modes[i]));
+      auto pv = cast_ptr<PetscVector<T> *>(v);
+      auto & new_mode = modes.emplace_back();
+      LibmeshPetscCall(VecDuplicate(pv->vec(), &new_mode));
+      LibmeshPetscCall(VecCopy(pv->vec(), new_mode));
     }
+
+  LibmeshPetscCall(create_petsc_null_space(this->comm().get(), modes, msp));
 }
 
 template <typename T>

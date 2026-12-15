@@ -417,6 +417,7 @@ BUILT_SOURCES = \
         petsc_dm_wrapper.h \
         petsc_linear_solver.h \
         petsc_nonlinear_solver.h \
+        petsc_null_space.h \
         petscdmlibmesh.h \
         second_order_unsteady_solver.h \
         slepc_eigen_solver.h \
@@ -1861,6 +1862,9 @@ petsc_linear_solver.h: $(top_srcdir)/include/solvers/petsc_linear_solver.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 petsc_nonlinear_solver.h: $(top_srcdir)/include/solvers/petsc_nonlinear_solver.h
+	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
+
+petsc_null_space.h: $(top_srcdir)/include/solvers/petsc_null_space.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 petscdmlibmesh.h: $(top_srcdir)/include/solvers/petscdmlibmesh.h
