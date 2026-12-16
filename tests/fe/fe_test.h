@@ -662,9 +662,14 @@ public:
 };
 
 
+// Mesh size (elems per side) for the FE tests to run.
+// Arg is ignored for Rational Bernstein
+constexpr unsigned int fe_test_build_nx = 1;
 
 template <Order order, FEFamily family, ElemType elem_type, typename CaseName>
-class FETest : public FETestBase<order, family, elem_type, 1, CaseName> {
+class FETest : public FETestBase<order, family, elem_type,
+  // avoid weird normalization with RATIONAL_BERNSTEIN
+  (family == RATIONAL_BERNSTEIN ? 1 : fe_test_build_nx), CaseName> {
 
 public:
 
