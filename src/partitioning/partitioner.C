@@ -1242,8 +1242,8 @@ void Partitioner::build_graph (const MeshBase & mesh)
   _dual_graph.resize(n_active_local_elem);
   _local_id_to_elem.resize(n_active_local_elem);
 
-  // We may need to communicate constraint-row-based connections
-  // between processors
+  // We may need to communicate constraint-row-based and
+  // boundary-interior connections between processors
   std::unordered_map<processor_id_type,
     std::vector<std::pair<dof_id_type, dof_id_type>>> connections_to_push;
 
@@ -1344,6 +1344,13 @@ void Partitioner::build_graph (const MeshBase & mesh)
                 _global_index_by_pid_map[neighbor->id()];
 
               graph_row.push_back(neighbor_global_index_by_pid);
+
+              // We can't be sure if the interior element's owner sees
+              // this boundary element, so to get a symmetric
+              // connectivity graph we'll need to tell them about us.
+              if (neighbor->processor_id() != mesh.processor_id())
+                connections_to_push[neighbor->processor_id()].emplace_back
+                  (global_index_by_pid, neighbor_global_index_by_pid);
             }
         }
 
@@ -1356,6 +1363,12 @@ void Partitioner::build_graph (const MeshBase & mesh)
             _global_index_by_pid_map[neighbor->id()];
 
           graph_row.push_back(neighbor_global_index_by_pid);
+
+          // We can't be sure if the boundary element's owner sees
+          // this interior element either.
+          if (neighbor->processor_id() != mesh.processor_id())
+            connections_to_push[neighbor->processor_id()].emplace_back
+              (global_index_by_pid, neighbor_global_index_by_pid);
         }
 
       // Check for any constraining elements
@@ -1413,8 +1426,10 @@ void Partitioner::build_graph (const MeshBase & mesh)
   // Partitioners like Parmetis require a symmetric adjacency matrix,
   // but if we have an assembly element constrained by a spline
   // NodeElem owned by another processor, it's possible that that
-  // processor doesn't see our assembly element.  Let's push those
-  // entries, to ensure they're counted on both sides.
+  // processor doesn't see our assembly element.  The same holds for
+  // a boundary element and an interior element it touches, e.g. on a
+  // distributed mesh that does not ghost boundary elements.  Let's
+  // push those entries, to ensure they're counted on both sides.
   auto symmetrize_entries =
     [this, first_local_elem]
     (processor_id_type /*src_pid*/,
