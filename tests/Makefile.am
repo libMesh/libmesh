@@ -148,6 +148,7 @@ unit_tests_sources = \
   solvers/first_order_unsteady_solver_test.C \
   solvers/petsc_null_space_test.C \
   solvers/second_order_unsteady_solver_test.C \
+  systems/constraint_elimination_test.C \
   systems/constraint_operator_test.C \
   systems/dirichlet_constraint_values_test.C \
   systems/equation_systems_test.C \

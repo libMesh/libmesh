@@ -31,6 +31,7 @@
 #include "libmesh/parallel_ghost_sync.h"
 #include "libmesh/quadrature.h"
 #include "libmesh/sparse_matrix.h"
+#include "libmesh/static_condensation.h"
 #include "libmesh/time_solver.h"
 #include "libmesh/unsteady_solver.h" // For eulerian_residual
 #include "libmesh/fe_interface.h"
@@ -364,8 +365,27 @@ void add_element_system(FEMSystem & _sys,
     femsystem_mutex::scoped_lock lock(assembly_mutex);
 
     if (_get_jacobian)
-      _sys.get_system_matrix().add_matrix (_femcontext.get_elem_jacobian(),
-                                           _femcontext.get_dof_indices());
+      {
+        // A statically condensed (SC) matrix accumulates the element matrices of each element. It
+        // maps each entry of an element matrix to the per-element matrices Auu, Auc, Acu, and Acc.
+        // Here 'u' means uncondensed and 'c' means condensed. At the end of assembly, these
+        // matrices build a logically global Schur complement. So generally, the mapping needs the
+        // current element. However, in this class, lack of an element indicates purely
+        // SCALAR-SCALAR dof coupling. Static condensation can handle this coupling without an
+        // element. SCALAR dofs are always uncondensed, so the condensed matrix always includes
+        // their indices. Consequently, it's safe to clear the current element in the SC matrix.
+        // Then add_matrix() routes directly to global condensed matrix storage
+        if (_sys.has_static_condensation())
+          {
+            auto & sc = _sys.get_static_condensation();
+            if (_femcontext.has_elem())
+              sc.set_current_elem(_femcontext.get_elem());
+            else
+              sc.clear_current_elem();
+          }
+        _sys.get_system_matrix().add_matrix (_femcontext.get_elem_jacobian(),
+                                             _femcontext.get_dof_indices());
+      }
     if (_get_residual)
       _sys.rhs->add_vector (_femcontext.get_elem_residual(),
                             _femcontext.get_dof_indices());
@@ -879,6 +899,11 @@ void FEMSystem::assembly (bool get_residual, bool get_jacobian,
 {
   libmesh_assert(get_residual || get_jacobian);
 
+  // A reduced residual is C^T F. Dropping the constrained rows of an unconstrained F is wrong
+  if (apply_no_constraints && this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "Assembly without constraints does not support constraint elimination");
+
   // Log residual and jacobian and combined performance separately
 #ifdef LIBMESH_ENABLE_PERFORMANCE_LOGGING
   const char * log_name;
@@ -1184,6 +1209,11 @@ void FEMSystem::assemble_qoi_derivative (const QoISet & qoi_indices,
                                          bool apply_constraints)
 {
   LOG_SCOPE("assemble_qoi_derivative()", "FEMSystem");
+
+  // A reduced QoI derivative is C^T dq/du. Dropping the constrained rows of dq/du is wrong
+  if (!apply_constraints && this->has_constraint_elimination())
+    libmesh_not_implemented_msg(
+        "QoI derivative assembly without constraints does not support constraint elimination");
 
   const MeshBase & mesh = this->get_mesh();
 

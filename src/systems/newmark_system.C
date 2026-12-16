@@ -181,6 +181,11 @@ void NewmarkSystem::update_rhs ()
 {
   LOG_SCOPE("update_rhs ()", "NewmarkSystem");
 
+  // The rhs is reduced under constraint elimination, but the force vector and the matrix-vector
+  // products below act on the full space
+  if (this->has_constraint_elimination())
+    libmesh_not_implemented_msg("NewmarkSystem does not support constraint elimination");
+
   // zero the rhs-vector
   NumericVector<Number> & the_rhs = *this->rhs;
   the_rhs.zero();

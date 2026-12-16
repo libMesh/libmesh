@@ -78,9 +78,7 @@ void UnsteadySolver::init_adjoints ()
     old_adjoint_solution_name+= std::to_string(i);
     _system.add_vector(old_adjoint_solution_name, false, GHOSTED);
 
-    std::string adjoint_rhs_name = "adjoint_rhs";
-    adjoint_rhs_name+= std::to_string(i);
-    _system.add_vector(adjoint_rhs_name, false, GHOSTED);
+    _system.add_adjoint_rhs(i, GHOSTED);
   }
 
 }

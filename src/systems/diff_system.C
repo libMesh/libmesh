@@ -114,6 +114,15 @@ void DifferentiableSystem::init_data ()
 
   time_solver->init();
 
+  // The solvers exist now, and they initialize below. The DiffSolver solves the nonlinear
+  // problem and does its Newton linear solves. The time solver's linear solver handles adjoint and
+  // sensitivity solves
+  if (this->has_static_condensation())
+    {
+      this->setup_static_condensation_preconditioner(*time_solver->diff_solver());
+      this->setup_static_condensation_preconditioner(*time_solver->linear_solver());
+    }
+
   // Next initialize ImplicitSystem data
   Parent::init_data();
 
@@ -137,6 +146,10 @@ void DifferentiableSystem::assemble ()
 
 void DifferentiableSystem::solve ()
 {
+  // Constraint equations assembled as residual rows would be dropped from the reduced space
+  libmesh_error_msg_if(this->has_constraint_elimination() && !_constrain_in_solver,
+                       "Constraint elimination requires constraints to be applied in the solver");
+
   // Get the time solver object associated with the system, and tell it that
   // we are not solving the adjoint problem
   this->get_time_solver().set_is_adjoint(false);
