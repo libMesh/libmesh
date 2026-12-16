@@ -41,6 +41,7 @@ unit_tests_sources = \
   fe/fe_gll_lagrange_agreement_test.C \
   fe/fe_amr_constraint_test.C \
   fe/fe_lagrange_test.C \
+  fe/fe_map_ad_test.C \
   fe/fe_monomial_test.C \
   fe/fe_rational_map.C \
   fe/fe_rational_test.C \
