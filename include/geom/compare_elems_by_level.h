@@ -35,12 +35,9 @@ namespace libMesh {
 
 /**
  * Specific weak ordering for Elem *'s to be used in a set.
- * We use the id, but first sort by dimension, highest first, and
- * then by level.  This guarantees when traversing the set from
- * beginning to end the lower level (parent) elements are
- * encountered first, and interior parents are encountered before
- * the lower-dimensional elements that link to them, whatever
- * their levels and ids.
+ * We use the id, but first sort by level.  This guarantees
+ * when traversing the set from beginning to end the lower
+ * level (parent) elements are encountered first.
  */
 struct CompareElemIdsByLevel
 {
@@ -49,11 +46,6 @@ struct CompareElemIdsByLevel
   {
     libmesh_assert (a);
     libmesh_assert (b);
-    const unsigned short
-      ad = a->dim(),   bd = b->dim();
-    if (ad != bd)
-      return ad > bd;
-
     const unsigned int
       al = a->level(), bl = b->level();
     const dof_id_type
@@ -62,6 +54,35 @@ struct CompareElemIdsByLevel
     return (al == bl) ? aid < bid : al < bl;
   }
 };
+
+
+/**
+ * Specific weak ordering for Elem *'s to be used in a set or a
+ * sort.  We sort by dimension, highest first, and then as
+ * CompareElemIdsByLevel does.  This guarantees when traversing from
+ * beginning to end that interior parents are encountered before the
+ * lower-dimensional elements that link to them, whatever their
+ * levels and ids, and that parents are encountered before their
+ * children.
+ */
+struct CompareElemIdsByDimThenLevel
+{
+  bool operator()(const Elem * a,
+                  const Elem * b) const;
+};
+
+
+inline
+bool CompareElemIdsByDimThenLevel::operator()(const Elem * a,
+                                              const Elem * b) const
+{
+  libmesh_assert (a);
+  libmesh_assert (b);
+  const unsigned short
+    ad = a->dim(), bd = b->dim();
+
+  return (ad == bd) ? CompareElemIdsByLevel()(a, b) : ad > bd;
+}
 
 
 } // namespace libMesh

@@ -39,6 +39,7 @@
 #include "libmesh/elem_side_builder.h"
 
 // C++ Includes
+#include <algorithm>
 #include <functional>
 #include <numeric>
 #include <set>
@@ -169,10 +170,10 @@ connect_element_families(const connected_elem_set_type & connected_elements,
 
 #ifdef LIBMESH_ENABLE_AMR
 
-  // Because our set is sorted by ascending level within each
-  // dimension, we can traverse it in reverse order, adding parents as
-  // we go, and end up with all ancestors added.  This is safe for
-  // std::set where insert doesn't invalidate iterators.
+  // Because our set is sorted by ascending level, we can traverse it
+  // in reverse order, adding parents as we go, and end up with all
+  // ancestors added.  This is safe for std::set where insert doesn't
+  // invalidate iterators.
   //
   // This only works because we do *not* cache
   // connected_elements.rend(), whose value can change when we insert
@@ -612,6 +613,13 @@ void MeshCommunication::redistribute (DistributedMesh & mesh,
       all_elems_to_send[pid].assign(elements_to_send.begin(),
                                     elements_to_send.end());
 
+      // Send higher-dimensional elements first, so that
+      // lower-dimensional elements will see their interior parents
+      // already in place.
+      std::sort(all_elems_to_send[pid].begin(),
+                all_elems_to_send[pid].end(),
+                CompareElemIdsByDimThenLevel());
+
       for (auto & [node, row] : constraint_rows)
         {
           if (!connected_nodes.count(node))
@@ -913,7 +921,11 @@ void MeshCommunication::gather_neighboring_elements (DistributedMesh & mesh) con
           // We also ship any nodes connected to these elements.  Note
           // some of these nodes and elements may be replicated from
           // other processors, but that is OK.
-          connected_elem_set_type elements_to_send;
+          //
+          // We send higher-dimensional elements first, so that
+          // lower-dimensional elements will see their interior
+          // parents already in place.
+          std::set<const Elem *, CompareElemIdsByDimThenLevel> elements_to_send;
 
           // Technically we're not doing reconnect_nodes on this, but
           // we might as well use the same data structure since the
@@ -1134,7 +1146,10 @@ void MeshCommunication::send_coarse_ghosts(MeshBase & mesh) const
       if (p == proc_id)
         continue;
 
-      connected_elem_set_type elements_to_send;
+      // Higher-dimensional elements come first, so that
+      // lower-dimensional elements will see their interior parents
+      // already in place.
+      std::set<const Elem *, CompareElemIdsByDimThenLevel> elements_to_send;
       std::set<const Node *> nodes_to_send;
 
       if (const auto it = std::as_const(coarsening_elements_to_ghost).find(p);
