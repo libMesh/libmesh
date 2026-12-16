@@ -126,6 +126,12 @@ bugfix and a new unit test covering it, in separate commits.
   `src/libmesh_SOURCES` changes. Then run `./bootstrap` from the top-level
   directory, which requires the autotools versions it checks for, and commit the
   regenerated `Makefile.in` files in a separate "Re-bootstrap" commit.
+- After a rebase or fetch, run `git submodule update`. A stale
+  `m4/autoconf-submodule` makes `./bootstrap` regenerate every `Makefile.in`
+  and `configure` with old macros. Stale `contrib/timpi` or
+  `contrib/metaphysicl` checkouts build old code. When a rebase conflicts in
+  generated files, regenerate them with the same scripts and `./bootstrap`
+  instead of merging them by hand.
 
 ## 7. Unit Test Coverage
 
