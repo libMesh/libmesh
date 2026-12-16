@@ -21,6 +21,7 @@
 
 #include "libmesh/elem.h"
 #include "libmesh/remote_elem.h"
+#include "libmesh/threads.h"
 #ifdef LIBMESH_ENABLE_PERIODIC
 #include "libmesh/periodic_boundaries.h"
 #include "libmesh/boundary_info.h"
@@ -104,6 +105,31 @@ void GhostPointNeighbors::operator()
   // confusing the insert() calls later.
   CouplingMatrix * nullcm = nullptr;
 
+  if (!_have_mixed_dim_node_elems)
+    {
+      // Building this map may not be safe within threads
+      libmesh_assert(!Threads::in_threads);
+
+      const std::set<unsigned char> & elem_dims = _mesh->elem_dimensions();
+      if (elem_dims.size() > 1)
+        {
+          const unsigned char max_dim = *elem_dims.rbegin();
+
+          std::unordered_set<dof_id_type> lower_dim_nodes;
+          for (const Elem * elem : _mesh->element_ptr_range())
+            if (elem->dim() < max_dim)
+              for (const Node & node : elem->node_ref_range())
+                lower_dim_nodes.insert(node.id());
+
+          for (const Elem * elem : _mesh->element_ptr_range())
+            for (const Node & node : elem->node_ref_range())
+              if (lower_dim_nodes.count(node.id()))
+                _mixed_dim_node_elems.emplace(node.id(), elem->id());
+        }
+
+      _have_mixed_dim_node_elems = true;
+    }
+
   for (const auto & elem : as_range(range_begin, range_end))
     {
       libmesh_assert(_mesh->query_elem_ptr(elem->id()) == elem);
@@ -129,6 +155,21 @@ void GhostPointNeighbors::operator()
       if (ip && ip->processor_id() != p &&
           _mesh->query_elem_ptr(ip->id()) == ip)
         coupled_elements.emplace(ip, nullcm);
+
+      // Point neighbors don't include the elements of other
+      // dimensions which share our nodes, so we look those up.  The
+      // node syncs in MeshCommunication need a processor with an
+      // active local element at a node to hold every element
+      // touching that node.
+      if (!_mixed_dim_node_elems.empty())
+        for (const Node & node : elem->node_ref_range())
+          for (const auto & [_, node_elem_id] :
+               as_range(_mixed_dim_node_elems.equal_range(node.id())))
+            if (const Elem * node_elem = _mesh->query_elem_ptr(node_elem_id);
+                node_elem && node_elem->active() &&
+                node_elem->processor_id() != p &&
+                node_elem->get_node_index(&node) != invalid_uint)
+              coupled_elements.emplace(node_elem, nullcm);
 
 #ifdef LIBMESH_ENABLE_PERIODIC
       if (check_periodic_bcs)
@@ -227,6 +268,11 @@ void GhostPointNeighbors::operator()
 
 void GhostPointNeighbors::mesh_reinit()
 {
+  // Our map of elements at lower-dimensional nodes may be out of
+  // date, so operator() will rebuild it when it is next needed.
+  _mixed_dim_node_elems.clear();
+  _have_mixed_dim_node_elems = false;
+
   // Unless we have periodic boundary conditions, we don't need
   // anything precomputed.
 #ifdef LIBMESH_ENABLE_PERIODIC

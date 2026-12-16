@@ -25,6 +25,7 @@
 
 // C++ Includes
 #include <memory>
+#include <unordered_map>
 
 namespace libMesh
 {
@@ -36,6 +37,9 @@ class PeriodicBoundaries;
  * This class implements the original default geometry ghosting
  * requirements in libMesh: point neighbors on the same manifold,
  * including across periodic boundaries, and interior_parent elements.
+ * On meshes with elements of more than one dimension, it also ghosts
+ * every element which shares a node of a lower-dimensional element
+ * with an element in the range.
  *
  * \author Roy H. Stogner
  * \date 2016
@@ -68,6 +72,9 @@ public:
   /**
    * If we have periodic boundaries, then we'll need the mesh to have
    * an updated point locator whenever we're about to query them.
+   *
+   * We also forget the elements we found at each node of a
+   * lower-dimensional element, since the mesh may have changed.
    */
   virtual void mesh_reinit () override;
 
@@ -79,13 +86,32 @@ public:
 
   /**
    * For the specified range of active elements, find their point
-   * neighbors and interior_parent elements, ignoring those on
+   * neighbors, their interior_parent elements, and the active elements
+   * of other dimensions sharing their nodes, ignoring those on
    * processor p.
    */
   virtual void operator() (const MeshBase::const_element_iterator & range_begin,
                            const MeshBase::const_element_iterator & range_end,
                            processor_id_type p,
                            map_type & coupled_elements) override;
+
+private:
+
+  /**
+   * The ids of the elements touching each node of a
+   * lower-dimensional element, keyed by the id of that node.  Point
+   * neighbors don't include elements of other dimensions, so we find
+   * those here.  operator() builds this when it is first needed after
+   * construction or mesh_reinit(), and checks each entry it uses in
+   * case the mesh has changed since.
+   */
+  std::unordered_multimap<dof_id_type, dof_id_type> _mixed_dim_node_elems;
+
+  /**
+   * Whether _mixed_dim_node_elems has been built since construction or
+   * the last mesh_reinit().
+   */
+  bool _have_mixed_dim_node_elems = false;
 };
 
 } // namespace libMesh
