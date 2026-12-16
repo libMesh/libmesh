@@ -22,6 +22,7 @@
 
 // Local Includes
 #include "libmesh/ghosting_functor.h"
+#include "libmesh/threads.h"
 
 // C++ Includes
 #include <memory>
@@ -87,8 +88,8 @@ public:
   /**
    * For the specified range of active elements, find their point
    * neighbors, their interior_parent elements, and the active elements
-   * of other dimensions sharing their nodes, ignoring those on
-   * processor p.
+   * sharing their nodes which are nodes of lower-dimensional
+   * elements, ignoring those on processor p.
    */
   virtual void operator() (const MeshBase::const_element_iterator & range_begin,
                            const MeshBase::const_element_iterator & range_end,
@@ -112,6 +113,13 @@ private:
    * the last mesh_reinit().
    */
   bool _have_mixed_dim_node_elems = false;
+
+  /**
+   * Serializes the building of _mixed_dim_node_elems in operator(),
+   * which may be called from several threads at once when we are used
+   * as a coupling functor.
+   */
+  Threads::spin_mutex _mixed_dim_node_elems_mutex;
 };
 
 } // namespace libMesh

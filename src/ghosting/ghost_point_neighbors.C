@@ -21,7 +21,6 @@
 
 #include "libmesh/elem.h"
 #include "libmesh/remote_elem.h"
-#include "libmesh/threads.h"
 #ifdef LIBMESH_ENABLE_PERIODIC
 #include "libmesh/periodic_boundaries.h"
 #include "libmesh/boundary_info.h"
@@ -105,30 +104,38 @@ void GhostPointNeighbors::operator()
   // confusing the insert() calls later.
   CouplingMatrix * nullcm = nullptr;
 
-  if (!_have_mixed_dim_node_elems)
-    {
-      // Building this map may not be safe within threads
-      libmesh_assert(!Threads::in_threads);
+  {
+    // As a coupling functor we may be called from several threads at
+    // once
+    Threads::spin_mutex::scoped_lock lock(_mixed_dim_node_elems_mutex);
 
-      const std::set<unsigned char> & elem_dims = _mesh->elem_dimensions();
-      if (elem_dims.size() > 1)
-        {
-          const unsigned char max_dim = *elem_dims.rbegin();
+    if (!_have_mixed_dim_node_elems)
+      {
+        // We check the elements we hold rather than elem_dimensions(),
+        // which may not include elements added since it was cached.
+        std::set<unsigned short> elem_dims;
+        for (const Elem * elem : _mesh->element_ptr_range())
+          elem_dims.insert(elem->dim());
 
-          std::unordered_set<dof_id_type> lower_dim_nodes;
-          for (const Elem * elem : _mesh->element_ptr_range())
-            if (elem->dim() < max_dim)
+        if (elem_dims.size() > 1)
+          {
+            const unsigned short max_dim = *elem_dims.rbegin();
+
+            std::unordered_set<dof_id_type> lower_dim_nodes;
+            for (const Elem * elem : _mesh->element_ptr_range())
+              if (elem->dim() < max_dim)
+                for (const Node & node : elem->node_ref_range())
+                  lower_dim_nodes.insert(node.id());
+
+            for (const Elem * elem : _mesh->element_ptr_range())
               for (const Node & node : elem->node_ref_range())
-                lower_dim_nodes.insert(node.id());
+                if (lower_dim_nodes.count(node.id()))
+                  _mixed_dim_node_elems.emplace(node.id(), elem->id());
+          }
 
-          for (const Elem * elem : _mesh->element_ptr_range())
-            for (const Node & node : elem->node_ref_range())
-              if (lower_dim_nodes.count(node.id()))
-                _mixed_dim_node_elems.emplace(node.id(), elem->id());
-        }
-
-      _have_mixed_dim_node_elems = true;
-    }
+        _have_mixed_dim_node_elems = true;
+      }
+  }
 
   for (const auto & elem : as_range(range_begin, range_end))
     {
