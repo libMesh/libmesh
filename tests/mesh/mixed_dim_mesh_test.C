@@ -1,4 +1,5 @@
 #include <libmesh/equation_systems.h>
+#include <libmesh/distributed_mesh.h>
 #include <libmesh/replicated_mesh.h>
 #include <libmesh/mesh_generation.h>
 #include <libmesh/edge_edge2.h>
@@ -8,9 +9,13 @@
 #include <libmesh/dof_map.h>
 #include <libmesh/linear_implicit_system.h>
 #include <libmesh/mesh_refinement.h>
+#include <libmesh/parallel_algebra.h>
+#include <libmesh/partitioner.h>
 
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
+
+#include <map>
 
 
 using namespace libMesh;
@@ -1209,8 +1214,154 @@ public:
 };
 
 
+/**
+ * Puts the lower-dimensional elements on processor 0, away from most
+ * of the elements sharing their nodes: elements left of x = 3/4 go to
+ * processor 1, and the others to processor 2.
+ */
+class LowerDimAwayPartitioner : public Partitioner
+{
+public:
+  std::unique_ptr<Partitioner> clone () const override
+  { return std::make_unique<LowerDimAwayPartitioner>(*this); }
+
+protected:
+  void _do_partition (MeshBase & mesh, const unsigned int n) override;
+};
+
+
+void LowerDimAwayPartitioner::_do_partition (MeshBase & mesh,
+                                              const unsigned int n)
+{
+  for (Elem * elem : mesh.element_ptr_range())
+    elem->processor_id() =
+      (elem->dim() < 2) ? 0 :
+      (elem->vertex_average()(0) < 0.75) ? 1 % n : 2 % n;
+}
+
+
+class MixedDimensionDistributedRefinement : public CppUnit::TestCase {
+  /**
+   * Given a DistributedMesh of QUAD4 elements with EDGE2 elements on
+   * its boundary and on the interior line x = 1/2, on another
+   * processor than most of the elements sharing their nodes, this
+   * test ensures that every processor holding a node agrees on its id
+   * and processor id after uniform refinement, of that mesh or of a
+   * copy of it.  On three or more processors, one of them holds nodes
+   * on that line only through QUAD4 elements it doesn't own.
+   */
+public:
+  LIBMESH_CPPUNIT_TEST_SUITE( MixedDimensionDistributedRefinement );
+
+#if LIBMESH_DIM > 1
+#ifdef LIBMESH_ENABLE_AMR
+  CPPUNIT_TEST( testNodes );
+  CPPUNIT_TEST( testClonedNodes );
+#endif
+#endif
+
+  CPPUNIT_TEST_SUITE_END();
+
+private:
+  /**
+   * Builds the mesh, refines it or, if \p refine_clone, a copy of it
+   * made before its remote elements are deleted, and checks the nodes
+   * of the refined mesh.
+   */
+  void checkRefinedNodes(const bool refine_clone)
+  {
+    DistributedMesh built_mesh(*TestCommWorld);
+
+    // Keep every element on every processor until the EDGE2 elements
+    // are in place
+    built_mesh.allow_remote_element_removal(false);
+    MeshTools::Generation::build_square(built_mesh, 4, 4, 0., 1., 0., 1., QUAD4);
+
+    dof_id_type next_id = built_mesh.max_elem_id();
+#ifdef LIBMESH_ENABLE_UNIQUE_ID
+    unique_id_type next_unique_id = built_mesh.parallel_max_unique_id();
+#endif
+    const std::vector<Elem *> quads(built_mesh.element_ptr_range().begin(),
+                                    built_mesh.element_ptr_range().end());
+    for (Elem * quad : quads)
+      for (auto s : quad->side_index_range())
+        {
+          std::unique_ptr<Elem> side = quad->build_side_ptr(s);
+          const bool on_boundary = !quad->neighbor_ptr(s);
+          const bool on_interior_line =
+            quad->vertex_average()(0) < 0.5 &&
+            std::abs(side->vertex_average()(0) - 0.5) < TOLERANCE;
+          if (!on_boundary && !on_interior_line)
+            continue;
+
+          side->set_interior_parent(quad);
+          side->subdomain_id() = 1;
+          side->set_id(next_id++);
+#ifdef LIBMESH_ENABLE_UNIQUE_ID
+          side->set_unique_id(next_unique_id++);
+#endif
+          built_mesh.add_elem(std::move(side));
+        }
+
+    built_mesh.partitioner() = std::make_unique<LowerDimAwayPartitioner>();
+    built_mesh.prepare_for_use();
+
+    std::unique_ptr<MeshBase> clone;
+    if (refine_clone)
+      clone = built_mesh.clone();
+    MeshBase & mesh = refine_clone ? *clone : built_mesh;
+
+    mesh.allow_remote_element_removal(true);
+    mesh.delete_remote_elements();
+
+    MeshRefinement(mesh).uniformly_refine(1);
+
+    // A node whose processors disagree on its id can't be matched by
+    // id, so we match nodes by location.
+    std::vector<Point> points;
+    std::vector<dof_id_type> ids;
+    std::vector<processor_id_type> pids;
+    for (const Node * node : mesh.node_ptr_range())
+      {
+        points.push_back(*node);
+        ids.push_back(node->id());
+        pids.push_back(node->processor_id());
+      }
+    mesh.comm().allgather(points);
+    mesh.comm().allgather(ids);
+    mesh.comm().allgather(pids);
+
+    std::map<Point, std::pair<dof_id_type, processor_id_type>> first_seen;
+    for (auto i : index_range(points))
+      {
+        const auto [it, inserted] =
+          first_seen.emplace(points[i], std::make_pair(ids[i], pids[i]));
+        if (!inserted)
+          {
+            CPPUNIT_ASSERT_EQUAL(it->second.first, ids[i]);
+            CPPUNIT_ASSERT_EQUAL(it->second.second, pids[i]);
+          }
+      }
+  }
+
+public:
+  void testNodes()
+  {
+    LOG_UNIT_TEST;
+    checkRefinedNodes(false);
+  }
+
+  void testClonedNodes()
+  {
+    LOG_UNIT_TEST;
+    checkRefinedNodes(true);
+  }
+};
+
+
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionMeshTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionRefinedMeshTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinement );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinementTriangle );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinement3D );
+CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionDistributedRefinement );
