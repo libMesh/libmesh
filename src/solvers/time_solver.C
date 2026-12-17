@@ -59,10 +59,7 @@ void TimeSolver::reinit ()
 
   libmesh_assert(this->linear_solver().get());
   this->linear_solver()->clear();
-  if (_system.prefix_with_name())
-    this->linear_solver()->init((_system.name()+"_").c_str());
-  else
-    this->linear_solver()->init();
+  this->linear_solver()->init(_system.solver_options_prefix().c_str());
 
   this->_linear_solver->init_systems(_system);
 }
@@ -98,10 +95,7 @@ void TimeSolver::init_data ()
 {
   this->diff_solver()->init();
 
-  if (_system.prefix_with_name())
-    this->linear_solver()->init((_system.name()+"_").c_str());
-  else
-    this->linear_solver()->init();
+  this->linear_solver()->init(_system.solver_options_prefix().c_str());
 
   this->linear_solver()->init_systems(_system);
 }

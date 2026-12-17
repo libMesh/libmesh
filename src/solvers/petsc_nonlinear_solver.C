@@ -666,7 +666,7 @@ void PetscNonlinearSolver<T>::init (const char * name)
       // I believe all of the following can be safely repeated
       // even on an old snes instance from the last solve
 
-      if (name)
+      if (name && *name)
         {
           libmesh_assert(std::string(name).front() != '-');
           libmesh_assert(std::string(name).back() == '_');
@@ -692,7 +692,7 @@ void PetscNonlinearSolver<T>::init (const char * name)
         LibmeshPetscCall(DMSetType(dm, DMLIBMESH));
         LibmeshPetscCall(DMlibMeshSetSystem(dm, this->system()));
 
-        if (name)
+        if (name && *name)
           LibmeshPetscCall(DMSetOptionsPrefix(dm, name));
 
         LibmeshPetscCall(DMSetFromOptions(dm));

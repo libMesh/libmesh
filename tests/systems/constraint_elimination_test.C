@@ -1134,7 +1134,7 @@ private:
       LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
 
     for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
-      sys->prefix_with_name(true);
+      sys->set_options_prefix(sys->name() + "_");
 
     es.init();
 
@@ -1227,8 +1227,9 @@ private:
     for (const auto & [name, value] : options)
       LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
 
-    for (auto * sys : {&full_sys, &newton_sys, &petsc_sys})
-      sys->prefix_with_name(condense);
+    if (condense)
+      for (auto * sys : {&full_sys, &newton_sys, &petsc_sys})
+        sys->set_options_prefix(sys->name() + "_");
 
     es.init();
 
@@ -1496,7 +1497,7 @@ private:
     LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, "-plain_pc_type", "lu"));
     for (auto * sys : {&plain_sys, &condensed_sys})
       {
-        sys->prefix_with_name(true);
+        sys->set_options_prefix(sys->name() + "_");
         sys->solution->zero();
         sys->solution->close();
         sys->update();

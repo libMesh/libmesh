@@ -103,7 +103,8 @@ public:
   /**
    * Initialize data structures if not done so already.
    * Assigns a name, which is turned into an underscore-separated
-   * prefix for the underlying KSP object.
+   * prefix for the underlying KSP object. A null or empty name
+   * assigns no prefix.
    */
   virtual void init (const char * name = nullptr) override;
 

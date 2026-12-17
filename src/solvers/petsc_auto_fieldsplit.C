@@ -52,12 +52,7 @@ namespace libMesh
 void petsc_auto_fieldsplit (PC my_pc,
                             const System & sys)
 {
-  std::string sys_prefix = "--solver_group_";
-
-  if (libMesh::on_command_line("--solver-system-names"))
-    {
-      sys_prefix = sys_prefix + sys.name() + "_";
-    }
+  const std::string sys_prefix = "--solver_group_" + sys.solver_options_prefix();
 
   std::map<std::string, std::vector<dof_id_type>> group_indices;
 
