@@ -93,6 +93,9 @@ void SlepcEigenSolver<T>::init ()
       // Create the eigenproblem solver context
       LibmeshPetscCall(EPSCreate (this->comm().get(), &_eps));
 
+      if (!this->_options_prefix.empty())
+        LibmeshPetscCall(EPSSetOptionsPrefix(_eps, this->_options_prefix.c_str()));
+
       // Set user-specified  solver
       set_slepc_solver_type();
     }
