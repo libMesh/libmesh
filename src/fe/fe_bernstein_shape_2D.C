@@ -73,7 +73,19 @@ std::pair<unsigned int, unsigned int> quad_i0_i1 (const unsigned int i,
       i1 = square_number_row[basisnum] + 2;
     }
 
+  if (elem.type() == QUAD16)
+    {
+      // Each edge dof sits on its own node, and the node numbering
+      // already follows the geometry, so no orientation flip is needed.
+      // Edges 2 and 3 are numbered against the reference direction,
+      // so swap their pair of functions.
+      if (i >= 4 + 2*totalorder - 2u && i <= 4 + 3*totalorder - 4u)       // edge 2: dofs 8,9
+        i0 = totalorder + 2 - i0;
+      else if (i >= 4 + 3*totalorder - 3u && i <= 4 + 4*totalorder - 5u)  // edge 3: dofs 10,11
+        i1 = totalorder + 2 - i1;
 
+      return std::make_pair(i0, i1);
+    }
   // Flip odd degree of freedom values if necessary
   // to keep continuity on sides
   if      ((i>= 4                 && i<= 4+  totalorder-2u) && elem.point(0) > elem.point(1)) i0=totalorder+2-i0;
@@ -149,7 +161,14 @@ Real FE<2,BERNSTEIN>::shape(const Elem * elem,
                 FE<1,BERNSTEIN>::shape(EDGE3, totalorder, i1[8], eta));
 
       }
+    case QUAD16:
+      {
+        // Compute quad shape functions as a tensor-product
+        auto [i0, i1] = quad_i0_i1(i, totalorder, *elem);
 
+        return (FE<1,BERNSTEIN>::shape(EDGE4, totalorder, i0, p(0))*
+                FE<1,BERNSTEIN>::shape(EDGE4, totalorder, i1, p(1)));
+      }
     case TRI3:
     case TRISHELL3:
       libmesh_assert_less (totalorder, 2);
@@ -492,6 +511,27 @@ Real FE<2,BERNSTEIN>::shape_deriv(const Elem * elem,
             libmesh_error_msg("Invalid shape function derivative j = " << j);
           }
       }
+    case QUAD16:
+      {
+        // Compute quad shape functions as a tensor-product
+        auto [i0, i1] = quad_i0_i1(i, totalorder, *elem);
+
+        switch (j)
+          {
+            // d()/dxi
+          case 0:
+            return (FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, i0, 0, p(0))*
+                    FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, i1,    p(1)));
+
+            // d()/deta
+          case 1:
+            return (FE<1,BERNSTEIN>::shape      (EDGE4, totalorder, i0,    p(0))*
+                    FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, i1, 0, p(1)));
+
+          default:
+            libmesh_error_msg("Invalid shape function derivative j = " << j);
+          }
+      }
 
     case TRI3:
     case TRISHELL3:
@@ -581,6 +621,33 @@ Real FE<2,BERNSTEIN>::shape_second_deriv(const Elem * elem,
           case 2:
             return (FE<1,BERNSTEIN>::shape             (EDGE3, totalorder, i0,    p(0))*
                     FE<1,BERNSTEIN>::shape_second_deriv(EDGE3, totalorder, i1, 0, p(1)));
+
+          default:
+            libmesh_error_msg("Invalid shape function derivative j = " << j);
+          }
+      }
+
+    case QUAD16:
+      {
+        // Compute quad shape functions as a tensor-product
+        auto [i0, i1] = quad_i0_i1(i, totalorder, *elem);
+
+        switch (j)
+          {
+            // d^2() / dxi^2
+          case 0:
+            return (FE<1,BERNSTEIN>::shape_second_deriv(EDGE4, totalorder, i0, 0, p(0))*
+                    FE<1,BERNSTEIN>::shape             (EDGE4, totalorder, i1,    p(1)));
+
+            // d^2() / dxi deta
+          case 1:
+            return (FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, i0, 0, p(0))*
+                    FE<1,BERNSTEIN>::shape_deriv(EDGE4, totalorder, i1, 0, p(1)));
+
+            // d^2() / deta^2
+          case 2:
+            return (FE<1,BERNSTEIN>::shape             (EDGE4, totalorder, i0,    p(0))*
+                    FE<1,BERNSTEIN>::shape_second_deriv(EDGE4, totalorder, i1, 0, p(1)));
 
           default:
             libmesh_error_msg("Invalid shape function derivative j = " << j);
