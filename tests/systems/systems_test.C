@@ -937,6 +937,11 @@ public:
 
     CPPUNIT_ASSERT_EQUAL(std::string("lin_"), ksp_prefix(lin));
 
+    // An access to the SNES before the solve creates it with the system prefix
+    CPPUNIT_ASSERT_EQUAL(std::string("nl_"),
+                         petsc_options_prefix((PetscObject)cast_ptr<PetscNonlinearSolver<Number> *>
+                                              (nl.nonlinear_solver.get())->snes()));
+
     RecordSNESPrefix record;
     nl.nonlinear_solver->residual_and_jacobian_object = &record;
     nl.solve();
