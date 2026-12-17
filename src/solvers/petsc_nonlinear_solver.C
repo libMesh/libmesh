@@ -756,17 +756,19 @@ void PetscNonlinearSolver<T>::init (const char * name)
       // I believe all of the following can be safely repeated
       // even on an old snes instance from the last solve
 
-      if (name && *name)
+      const std::string prefix =
+        name ? std::string(name) : this->system().solver_options_prefix();
+
+      if (!prefix.empty())
         {
-          libmesh_assert(std::string(name).front() != '-');
-          libmesh_assert(std::string(name).back() == '_');
-          LibmeshPetscCall(SNESSetOptionsPrefix(_snes, name));
+          libmesh_assert(prefix.front() != '-');
+          libmesh_assert(prefix.back() == '_');
+          LibmeshPetscCall(SNESSetOptionsPrefix(_snes, prefix.c_str()));
         }
 
       // Attaching a DM to SNES.
 #if defined(LIBMESH_ENABLE_AMR) && defined(LIBMESH_HAVE_METAPHYSICL)
-      bool use_petsc_dm = libMesh::on_command_line(
-          "--" + (name ? std::string(name) : std::string("")) + "use_petsc_dm");
+      bool use_petsc_dm = libMesh::on_command_line("--" + prefix + "use_petsc_dm");
 
       // This needs to be called before SNESSetFromOptions
       if (use_petsc_dm)
@@ -779,8 +781,8 @@ void PetscNonlinearSolver<T>::init (const char * name)
         LibmeshPetscCall(DMSetType(dm, DMLIBMESH));
         LibmeshPetscCall(DMlibMeshSetSystem(dm, this->system()));
 
-        if (name && *name)
-          LibmeshPetscCall(DMSetOptionsPrefix(dm, name));
+        if (!prefix.empty())
+          LibmeshPetscCall(DMSetOptionsPrefix(dm, prefix.c_str()));
 
         LibmeshPetscCall(DMSetFromOptions(dm));
         LibmeshPetscCall(DMSetUp(dm));

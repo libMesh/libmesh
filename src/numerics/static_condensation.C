@@ -151,7 +151,9 @@ void StaticCondensation::init()
   const auto n_local =
       (_parallel_type == SERIAL) ? _reduced_dof_map.n_dofs() : _reduced_dof_map.n_local_dofs();
   _reduced_solver = LinearSolver<Number>::build(this->comm());
-  _reduced_solver->init((_system.name() + "_condensed_").c_str());
+  const std::string & sys_prefix = _system.options_prefix();
+  _reduced_solver->init(
+    ((sys_prefix.empty() ? _system.name() + "_" : sys_prefix) + "condensed_").c_str());
   _reduced_rhs = NumericVector<Number>::build(this->comm());
   // Init the RHS vector so we can conveniently get processor row offsets
   _reduced_rhs->init(n, n_local);
