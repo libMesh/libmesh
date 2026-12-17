@@ -757,7 +757,7 @@ void PetscNonlinearSolver<T>::init (const char * name)
       // even on an old snes instance from the last solve
 
       const std::string prefix =
-        name ? std::string(name) : this->system().solver_options_prefix();
+        name ? std::string(name) : this->system().options_prefix();
 
       if (!prefix.empty())
         {
