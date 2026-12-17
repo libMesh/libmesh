@@ -126,10 +126,7 @@ void LinearImplicitSystem::solve ()
     this->assemble ();
 
   // If the linear solver hasn't been initialized, we do so here.
-  if (this->prefix_with_name())
-    linear_solver->init(this->prefix().c_str());
-  else
-    linear_solver->init();
+  linear_solver->init(this->solver_options_prefix().c_str());
 
   linear_solver->init_systems(*this);
 

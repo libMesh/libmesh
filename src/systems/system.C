@@ -100,10 +100,8 @@ System::System (EquationSystems & es,
   project_with_constraints          (true),
   _prefer_hash_table_matrix_assembly(false),
   _require_sparsity_pattern         (false),
-  _prefix_with_name                 (false)
+  _prefix_with_name                 (libMesh::on_command_line("--solver-system-names"))
 {
-  if (libMesh::on_command_line("--solver-system-names"))
-    this->prefix_with_name(true);
   if (libMesh::on_command_line("--" + name_in + "-static-condensation"))
     this->create_static_condensation();
 }
@@ -1125,6 +1123,42 @@ void System::set_options_prefix(std::string options_prefix)
   for (auto & pr : _matrices)
     pr.second->set_options_prefix(_options_prefix);
 }
+
+
+
+std::string System::solver_options_prefix() const
+{
+  if (_options_prefix.empty() && _prefix_with_name)
+    return this->name() + "_";
+
+  return _options_prefix;
+}
+
+
+
+#ifdef LIBMESH_ENABLE_DEPRECATED
+void System::prefix_with_name(bool value)
+{
+  libmesh_deprecated();
+  _prefix_with_name = value;
+}
+
+
+
+bool System::prefix_with_name() const
+{
+  libmesh_deprecated();
+  return _prefix_with_name;
+}
+
+
+
+std::string System::prefix() const
+{
+  libmesh_deprecated();
+  return this->name() + "_";
+}
+#endif // LIBMESH_ENABLE_DEPRECATED
 
 
 

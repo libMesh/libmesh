@@ -1222,10 +1222,7 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
 
   linear_solver = LinearSolver<Number>::build(this->comm());
 
-  if (this->prefix_with_name())
-    linear_solver->init(this->prefix().c_str());
-  else
-    linear_solver->init();
+  linear_solver->init(this->solver_options_prefix().c_str());
 
   linear_solver->init_systems(*this);
 

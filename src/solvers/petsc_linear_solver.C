@@ -142,7 +142,7 @@ void PetscLinearSolver<T>::init (const char * name)
 
       LibmeshPetscCall(KSPCreate(this->comm().get(), _ksp.get()));
 
-      if (name)
+      if (name && *name)
         LibmeshPetscCall(KSPSetOptionsPrefix(_ksp, name));
 
       // Create the preconditioner context

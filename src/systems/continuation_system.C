@@ -65,10 +65,7 @@ ContinuationSystem::ContinuationSystem (EquationSystems & es,
   // moved.
   linear_solver = LinearSolver<Number>::build(es.comm());
 
-  if (this->prefix_with_name())
-    linear_solver->init(this->prefix().c_str());
-  else
-    linear_solver->init();
+  linear_solver->init(this->solver_options_prefix().c_str());
 
   linear_solver->init_systems(*this);
 }

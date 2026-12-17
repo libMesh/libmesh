@@ -96,7 +96,8 @@ public:
 
   /**
    * Initialize data structures if not done so already.
-   * May assign a name to the solver in some implementations
+   * Assigns \p name as the options prefix of the underlying SNES
+   * object. A null or empty name assigns no prefix.
    */
   virtual void init (const char * name = nullptr) override;
 
