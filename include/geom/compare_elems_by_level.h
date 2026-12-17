@@ -56,6 +56,35 @@ struct CompareElemIdsByLevel
 };
 
 
+/**
+ * Specific weak ordering for Elem *'s to be used in a set or a
+ * sort.  We sort by dimension, highest first, and then as
+ * CompareElemIdsByLevel does.  This guarantees when traversing from
+ * beginning to end that interior parents are encountered before the
+ * lower-dimensional elements that link to them, whatever their
+ * levels and ids, and that parents are encountered before their
+ * children.
+ */
+struct CompareElemIdsByDimThenLevel
+{
+  bool operator()(const Elem * a,
+                  const Elem * b) const;
+};
+
+
+inline
+bool CompareElemIdsByDimThenLevel::operator()(const Elem * a,
+                                              const Elem * b) const
+{
+  libmesh_assert (a);
+  libmesh_assert (b);
+  const unsigned short
+    ad = a->dim(), bd = b->dim();
+
+  return (ad == bd) ? CompareElemIdsByLevel()(a, b) : ad > bd;
+}
+
+
 } // namespace libMesh
 
 #endif // LIBMESH_COMPARE_ELEMS_BY_LEVEL_H
