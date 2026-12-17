@@ -428,7 +428,7 @@ void PetscDiffSolver::setup_petsc_data()
   LibmeshPetscCall(SNESMonitorSet (_snes, __libmesh_petsc_diff_solver_monitor,
                                    this, LIBMESH_PETSC_NULLPTR));
 
-  const std::string prefix = _system.solver_options_prefix();
+  const std::string prefix = _system.options_prefix();
   if (!prefix.empty())
     LibmeshPetscCall(SNESSetOptionsPrefix(_snes, prefix.c_str()));
 

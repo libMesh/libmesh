@@ -101,9 +101,10 @@ System::System (EquationSystems & es,
   _hide_output                      (false),
   project_with_constraints          (true),
   _prefer_hash_table_matrix_assembly(false),
-  _require_sparsity_pattern         (false),
-  _prefix_with_name                 (libMesh::on_command_line("--solver-system-names"))
+  _require_sparsity_pattern         (false)
 {
+  if (libMesh::on_command_line("--solver-system-names"))
+    this->set_options_prefix(name_in + "_");
 }
 
 
@@ -1234,21 +1235,14 @@ void System::set_options_prefix(std::string options_prefix)
 
 
 
-std::string System::solver_options_prefix() const
-{
-  if (_options_prefix.empty() && _prefix_with_name)
-    return this->name() + "_";
-
-  return _options_prefix;
-}
-
-
-
 #ifdef LIBMESH_ENABLE_DEPRECATED
 void System::prefix_with_name(bool value)
 {
   libmesh_deprecated();
-  _prefix_with_name = value;
+  if (value)
+    this->set_options_prefix(this->name() + "_");
+  else if (_options_prefix == this->name() + "_")
+    this->set_options_prefix("");
 }
 
 
@@ -1256,7 +1250,7 @@ void System::prefix_with_name(bool value)
 bool System::prefix_with_name() const
 {
   libmesh_deprecated();
-  return _prefix_with_name;
+  return _options_prefix == this->name() + "_";
 }
 
 

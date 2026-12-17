@@ -908,17 +908,16 @@ public:
 #ifdef LIBMESH_ENABLE_DEPRECATED
     LinearImplicitSystem & old = es.add_system<LinearImplicitSystem>("Old");
     old.add_variable("u", FIRST);
+    // The name prefix is the options prefix of the solvers, vectors,
+    // and matrices
+    old.prefix_with_name(true);
+    CPPUNIT_ASSERT_EQUAL(std::string("Old_"), old.options_prefix());
+    CPPUNIT_ASSERT(old.prefix_with_name());
 #endif
     es.init();
 
     lin.set_options_prefix("lin_");
     nl.set_options_prefix("nl_");
-#ifdef LIBMESH_ENABLE_DEPRECATED
-    // A nonempty options prefix takes precedence over the name prefix
-    nl.prefix_with_name(true);
-    // The name prefix applies to solvers only
-    old.prefix_with_name(true);
-#endif
 
     // Solve I u = 1 and return the KSP prefix
     auto ksp_prefix = [](LinearImplicitSystem & sys)
@@ -949,8 +948,15 @@ public:
 
 #ifdef LIBMESH_ENABLE_DEPRECATED
     CPPUNIT_ASSERT_EQUAL(std::string("Old_"), ksp_prefix(old));
-    CPPUNIT_ASSERT_EQUAL(std::string(""),
+    CPPUNIT_ASSERT_EQUAL(std::string("Old_"),
                          petsc_options_prefix((PetscObject)cast_ref<PetscVector<Number> &>(*old.solution).vec()));
+
+    // Removing the name prefix keeps any other prefix
+    lin.prefix_with_name(false);
+    CPPUNIT_ASSERT_EQUAL(std::string("lin_"), lin.options_prefix());
+    old.prefix_with_name(false);
+    CPPUNIT_ASSERT_EQUAL(std::string(""), old.options_prefix());
+    CPPUNIT_ASSERT(!old.prefix_with_name());
 #endif
   }
 #endif

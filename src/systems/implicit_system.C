@@ -1237,7 +1237,7 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
   if (this->has_static_condensation())
     this->setup_static_condensation_preconditioner(*linear_solver);
 
-  linear_solver->init(this->solver_options_prefix().c_str());
+  linear_solver->init(this->options_prefix().c_str());
 
   linear_solver->init_systems(*this);
 

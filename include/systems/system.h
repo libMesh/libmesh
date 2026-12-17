@@ -1979,22 +1979,24 @@ public:
   /**
    * Instructs this system to prefix solve options with its name for solvers that leverage prefixes
    *
-   * \deprecated Use set_options_prefix(), which prefixes the solvers,
-   * vectors, and matrices of this system. A nonempty options_prefix()
-   * takes precedence over this setting.
+   * \deprecated Use set_options_prefix(). A true \p value sets the
+   * options prefix of this system's solvers, vectors, and matrices to
+   * the system name and an underscore. A false \p value removes that
+   * name prefix and keeps any other options prefix.
    */
   void prefix_with_name(bool value);
 
   /**
    * @returns Whether we are name prefixing
    *
-   * \deprecated Use options_prefix().
+   * \deprecated Use options_prefix(). Returns whether options_prefix()
+   * is the system name and an underscore.
    */
   [[nodiscard]] bool prefix_with_name() const;
 
   /**
-   * @returns A prefix that may be applied to solver options. Note that this
-   * prefix is only used if \p prefix_with_name()
+   * @returns The system name and an underscore, which prefix_with_name()
+   * applies as the options prefix
    *
    * \deprecated Use options_prefix().
    */
@@ -2006,7 +2008,9 @@ public:
    * and matrix this system owns, including ones added later. Each
    * object reads options with this prefix the next time it is
    * initialized, so the prefix persists through reinitialization,
-   * e.g. after adaptivity.
+   * e.g. after adaptivity. The \p --solver-system-names command-line
+   * option sets the system name and an underscore as the initial
+   * prefix.
    */
   void set_options_prefix(std::string options_prefix);
 
@@ -2015,15 +2019,6 @@ public:
    * and matrices. See set_options_prefix().
    */
   const std::string & options_prefix() const { return _options_prefix; }
-
-  /**
-   * \returns The options prefix of the linear and nonlinear solvers
-   * this system builds: options_prefix() if it is nonempty, otherwise
-   * the system name and an underscore if the \p --solver-system-names
-   * command-line option or the deprecated prefix_with_name() requests
-   * it, otherwise an empty string.
-   */
-  std::string solver_options_prefix() const;
 
   /**
    * Request that static condensation be performed for this system. Systems derived from \p
@@ -2496,11 +2491,6 @@ private:
    * Whether any of our matrices require an initial sparsity pattern computation in order to determine preallocation
    */
   bool _require_sparsity_pattern;
-
-  /**
-   * Whether we are name prefixing solver options
-   */
-  bool _prefix_with_name;
 
   /**
    * Solver-package options prefix of this system's solvers, vectors,
