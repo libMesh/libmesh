@@ -727,6 +727,7 @@ unsigned int lagrange_n_dofs_at_node(const ElemType t,
           case QUADSHELL8:
           case QUAD9:
           case QUADSHELL9:
+          case QUAD16:
             {
               switch (n)
                 {
@@ -886,6 +887,7 @@ unsigned int lagrange_n_dofs_at_node(const ElemType t,
           case PYRAMID18:
           case TRI7:
           case TET14:
+          case QUAD16:
             return 1;
 
           case INVALID_ELEM:

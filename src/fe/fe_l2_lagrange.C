@@ -64,6 +64,7 @@ unsigned int l2_lagrange_n_dofs(const ElemType t, const Order o)
           case QUADSHELL8:
           case QUAD9:
           case QUADSHELL9:
+          case QUAD16:
             return 4;
 
           case TET4:
@@ -178,6 +179,9 @@ unsigned int l2_lagrange_n_dofs(const ElemType t, const Order o)
 
           case TET14:
             return 14;
+
+          case QUAD16:
+            return 16;
 
           case PRISM20:
             return 20;

@@ -1305,6 +1305,7 @@ Real fe_lagrange_2D_shape_second_deriv(const ElemType type,
           case QUADSHELL8:
           case QUAD9:
           case QUADSHELL9:
+          case QUAD16:
             {
               // Compute quad shape functions as a tensor-product
               const Real xi  = p(0);
