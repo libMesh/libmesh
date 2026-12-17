@@ -45,6 +45,7 @@
 
 // C++ Includes
 #include <memory>
+#include <optional>
 
 namespace libMesh
 {
@@ -1481,6 +1482,37 @@ void GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::SubFunctor:
   new_ids_to_save.insert(other.new_ids_to_save.begin(), other.new_ids_to_save.end());
 }
 
+namespace GenericProjectorDetail
+{
+// Representative "side node" used to key (and deduplicate) a side's
+// projection.  Must not depend on how the element happens to number
+// or orient its nodes, since neighbors sharing a side have to agree.
+inline std::optional<unsigned short>
+side_key_node_num (const Elem & elem, unsigned int side)
+{
+  const unsigned int n_vertices = elem.n_vertices();
+  const unsigned int dim = elem.dim();
+  std::optional<unsigned short> best;
+  dof_id_type best_id = DofObject::invalid_id;
+
+  for (const unsigned int n : elem.nodes_on_side(side))
+    {
+      if (n < n_vertices)
+        continue;
+      // In 3D only face nodes can be side nodes (not edge nodes)
+      if (dim == 3 && !elem.is_face(n))
+        continue;
+
+      const dof_id_type id = elem.node_id(n);
+      if (id < best_id)
+        {
+          best_id = id;
+          best = n;
+        }
+    }
+  return best;
+}
+} // end namespace
 
 template <typename FFunctor, typename GFunctor,
           typename FValue, typename ProjectionAction>
@@ -1849,26 +1881,12 @@ void GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::SortAndCopy
         {
           for (unsigned int side=0; side != n_sides; ++side)
             {
-              const Node * node = nullptr;
-              unsigned short node_num = n_vertices+(dim>2)*n_edges+side;
-              if (dim != 3)
-                node = elem->node_ptr(node_num);
-              else
-                {
-                  // In 3D only some sides may have nodes
-                  for (unsigned int n = 0; n != n_nodes; ++n)
-                    {
-                      if (!elem->is_face(n))
-                        continue;
+              const auto node_num_opt = GenericProjectorDetail::side_key_node_num(*elem, side);
+              if (!node_num_opt)
+                continue;
 
-                      if (elem->is_node_on_side(n, side))
-                        {
-                          node_num = n;
-                          node = elem->node_ptr(node_num);
-                          break;
-                        }
-                    }
-                }
+              const unsigned short node_num = *node_num_opt;
+              const Node * node = elem->node_ptr(node_num);
 
               if (!node)
                 continue;
@@ -2544,20 +2562,9 @@ void GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::ProjectSide
       const var_set & side_vars = std::get<2>(s_pair.second);
 
       const unsigned int side_num = std::get<1>(s_pair.second);
-      unsigned short node_num = elem.n_vertices()+side_num;
-      // In 3D only some sides may have nodes
-      if (dim == 3)
-        for (auto n : make_range(elem.n_nodes()))
-          {
-            if (!elem.is_face(n))
-              continue;
-
-            if (elem.is_node_on_side(n, side_num))
-              {
-                node_num = n;
-                break;
-              }
-          }
+      const auto node_num_opt = GenericProjectorDetail::side_key_node_num(elem, side_num);
+      libmesh_assert(node_num_opt);
+      const unsigned short node_num = *node_num_opt;
 
       context.side = side_num;
       context.pre_fe_reinit(system, &elem);
@@ -2592,37 +2599,44 @@ void GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::ProjectSide
               // If order>1 ... we might still have something tricky
               // like order==2 PRISM20, where some side nodes have
               // DoFs but others don't.  Gotta check.
-              if (fe_type.order > 1 &&
-                  side_node.n_comp(sys_num, var))
-                {
-                  const processor_id_type pid =
-                    side_node.processor_id();
-                  FValue fval = f.eval_at_point
-                    (context, var_component, side_node, system.time,
-                     false);
-
-                  if (fe_type.family == LAGRANGE_VEC)
+              if (fe_type.order > 1)
+                for (const unsigned int n : elem.nodes_on_side(side_num))
                   {
-                    // We will have a number of nodal value DoFs equal to the elem dim
-                    for (auto i : make_range(elem.dim()))
-                    {
-                      const dof_id_type dof_id = side_node.dof_number(sys_num, var, i);
+                    if (elem.is_vertex(n))
+                      continue;
 
-                      // Need this conversion so that this method
-                      // will compile for TYPE_SCALAR instantiations
-                      const auto insert_val =
-                        raw_value<typename ProjectionAction::InsertInput>(fval, i);
+                    // In 3D only face nodes are side nodes
+                    if (dim == 3 && !elem.is_face(n))
+                      continue;
 
-                      insert_id(dof_id, insert_val, pid);
-                    }
+                    const Node & node_n = elem.node_ref(n);
+
+                    if (!node_n.n_comp(sys_num, var))
+                      continue;
+
+                    const processor_id_type pid = node_n.processor_id();
+                    FValue fval = f.eval_at_point
+                      (context, var_component, node_n, system.time, false);
+
+                    if (fe_type.family == LAGRANGE_VEC)
+                      {
+                        // One nodal value DoF per component of the element dimension
+                        for (auto i : make_range(elem.dim()))
+                          {
+                            const dof_id_type dof_id = node_n.dof_number(sys_num, var, i);
+
+                            const auto insert_val =
+                              raw_value<typename ProjectionAction::InsertInput>(fval, i);
+
+                            insert_id(dof_id, insert_val, pid);
+                          }
+                      }
+                    else // LAGRANGE
+                      {
+                        const dof_id_type dof_id = node_n.dof_number(sys_num, var, 0);
+                        insert_id(dof_id, fval, pid);
+                      }
                   }
-                  else // We are LAGRANGE
-                  {
-                    const dof_id_type dof_id =
-                      side_node.dof_number(sys_num, var, 0);
-                    insert_id(dof_id, fval, pid);
-                  }
-                }
               continue;
             }
 
@@ -2760,6 +2774,10 @@ void GenericProjector<FFunctor, GFunctor, FValue, ProjectionAction>::ProjectInte
                   // < vs != is important here for HEX20, QUAD8!
                   for (unsigned int n = first_interior_node; n < n_nodes; ++n)
                     {
+                      // 2D - skip interior nodes
+                      if (elem->dim() == 2 && !elem->is_face(n))
+                        continue;
+
                       const Node & interior_node = elem->node_ref(n);
 
                       FValue fval = f.eval_at_point
