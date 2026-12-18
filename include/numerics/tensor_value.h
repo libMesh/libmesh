@@ -57,12 +57,14 @@ public:
    * Empty constructor.
    * Gives the tensor 0 in \p LIBMESH_DIM dimensional T space.
    */
+  LIBMESH_DEVICE_INLINE
   TensorValue  ();
 
   /**
    * Constructor-from-T.  By default sets higher dimensional
    * entries to 0.
    */
+  LIBMESH_DEVICE_INLINE
   explicit TensorValue  (const T & xx,
                          const T & xy=0,
                          const T & xz=0,
@@ -78,6 +80,7 @@ public:
    * entries to 0.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   explicit TensorValue  (const Scalar & xx,
                          const Scalar & xy=0,
                          const Scalar & xz=0,
@@ -119,12 +122,14 @@ public:
    * Copy-constructor.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TensorValue (const TensorValue<T2> & p);
 
   /**
    * Copy-constructor.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TensorValue (const TypeTensor<T2> & p);
 
 
