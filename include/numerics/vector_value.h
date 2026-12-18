@@ -60,12 +60,14 @@ public:
    * Empty constructor.
    * Gives the vector 0 in \p LIBMESH_DIM dimensional T space.
    */
+  LIBMESH_DEVICE_INLINE
   VectorValue ();
 
   /**
    * Constructor-from-T.  By default sets higher dimensional
    * entries to 0.
    */
+  LIBMESH_DEVICE_INLINE
   VectorValue (const T & x,
                const T & y=0,
                const T & z=0);
@@ -75,6 +77,7 @@ public:
    * entries to 0.
    */
   template <typename Scalar1, typename Scalar2, typename Scalar3>
+  LIBMESH_DEVICE_INLINE
   VectorValue (typename
                std::enable_if<ScalarTraits<Scalar1>::value,
                const Scalar1>::type & x,
@@ -93,6 +96,7 @@ public:
    * VectorValue<Complex> v = 0;
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   VectorValue (const Scalar & x,
                typename
                std::enable_if<ScalarTraits<Scalar>::value,
@@ -103,12 +107,14 @@ public:
    * Copy-constructor.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   VectorValue (const VectorValue<T2> & p);
 
   /**
    * Copy-constructor.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   VectorValue (const TypeVector<T2> & p);
 
 #ifdef LIBMESH_USE_COMPLEX_NUMBERS
