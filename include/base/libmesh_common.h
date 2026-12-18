@@ -57,6 +57,7 @@
 #include <complex>
 #include <typeinfo> // std::bad_cast
 #include <type_traits> // std::decay
+#include <utility> // std::declval
 #include <functional> // std::less, etc
 #include <string>
 
@@ -461,8 +462,13 @@ struct casting_compare {
 // The libmesh_terminate() macro prints a message and throws a
 // TerminationException exception
 #if LIBMESH_IN_DEVICE_CODE
+// The device pass also parses host-only inline functions. The
+// unevaluated stream expression references the operands of msg, so
+// function parameters used only in msg do not cause unused-parameter
+// warnings.
 #define libmesh_error_msg(msg)                                          \
   do {                                                                  \
+    static_cast<void>(sizeof(std::declval<std::ostream &>() << msg));   \
     LIBMESH_DEVICE_ERROR_MSG(msg);                                      \
   } while (0)
 #else
