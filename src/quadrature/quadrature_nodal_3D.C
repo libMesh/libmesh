@@ -127,6 +127,24 @@ void QNodal::init_3D()
         return;
       }
 
+    case HEX64:
+      {
+        const std::unique_ptr<Elem> ref_elem = Elem::build(HEX64);
+
+        _points.resize(64);
+        _weights.resize(64);
+
+        auto w1d = [](Real x) { return (std::abs(x) > Real(0.5)) ? Real(1)/4 : Real(3)/4; };
+
+        for (unsigned int n = 0; n < 64; ++n)
+          {
+            _points[n] = ref_elem->master_point(n);
+            _weights[n] = w1d(_points[n](0)) * w1d(_points[n](1)) * w1d(_points[n](2));
+          }
+
+        return;
+      }
+
     case PRISM20:
       {
         _points =
