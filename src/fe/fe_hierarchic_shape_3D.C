@@ -1033,9 +1033,14 @@ Real FE<3,SIDE_HIERARCHIC>::shape_deriv(const Elem * elem,
 
         std::unique_ptr<const Elem> side = elem->build_side_ptr(sidenum);
 
-        Point sidep = cube_side_point(sidenum, p);
+        const Point sidep = cube_side_point(sidenum, p);
 
-        cube_remap(side_i, *elem, sidenum, *side, totalorder, sidep);
+        // cube_remap() renumbers vertex and edge dofs, but for a face
+        // dof it rotates or reflects the point.  The only face dof here
+        // is unchanged by that, so we differentiate in the side's own
+        // coordinates.
+        Point remapped_sidep = sidep;
+        cube_remap(side_i, *elem, sidenum, *side, totalorder, remapped_sidep);
 
         // What direction on the side corresponds to the derivative
         // direction we want?
@@ -1293,9 +1298,12 @@ Real FE<3,SIDE_HIERARCHIC>::shape_second_deriv(const Elem * elem,
 
         std::unique_ptr<const Elem> side = elem->build_side_ptr(sidenum);
 
-        Point sidep = cube_side_point(sidenum, p);
+        const Point sidep = cube_side_point(sidenum, p);
 
-        cube_remap(side_i, *elem, sidenum, *side, totalorder, sidep);
+        // As in shape_deriv(), differentiate in the side's own
+        // coordinates rather than at the remapped point
+        Point remapped_sidep = sidep;
+        cube_remap(side_i, *elem, sidenum, *side, totalorder, remapped_sidep);
 
         // What second derivative or mixed derivative on the side
         // corresponds to the xi/eta/zeta mix we were asked for?
