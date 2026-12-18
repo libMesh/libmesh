@@ -46,6 +46,9 @@ template <typename T> class NumericVector;
  * debug) at construction time to make sure that the given range
  * bounds are representable by the given range type.
  *
+ * All members except the threading constructor and grainsize() are
+ * callable from device code.
+ *
  * \author  Roy H. Stogner
  */
 
@@ -61,16 +64,20 @@ public:
     using pointer = T;
     using reference = T&;
 
+    LIBMESH_DEVICE_INLINE
     explicit iterator (T i) : _i(i) {}
 
+    LIBMESH_DEVICE_INLINE
     T operator* () const { return _i; }
 
+    LIBMESH_DEVICE_INLINE
     const iterator & operator++ ()
     {
       ++_i;
       return *this;
     }
 
+    LIBMESH_DEVICE_INLINE
     iterator operator++ (int)
     {
       iterator returnval(*this);
@@ -79,12 +86,14 @@ public:
     }
 
     template <typename T2>
+    LIBMESH_DEVICE_INLINE
     void operator+= (T2 n)
     {
       _i += cast_int<T>(n);
     }
 
     template <typename T2>
+    LIBMESH_DEVICE_INLINE
     iterator operator+ (T2 n) const
     {
       iterator returnval(_i);
@@ -92,11 +101,13 @@ public:
       return returnval;
     }
 
+    LIBMESH_DEVICE_INLINE
     bool operator== (const iterator & j) const
     {
       return ( _i == j._i );
     }
 
+    LIBMESH_DEVICE_INLINE
     bool operator!= (const iterator & j) const
     {
       return !(*this == j);
@@ -109,6 +120,7 @@ public:
   typedef typename IntRange<T>::iterator const_iterator;
 
   template <typename U, typename V>
+  LIBMESH_DEVICE_INLINE
   IntRange(U begin, V end) :
     _begin(cast_int<T>(begin)),
     _end(cast_int<T>(end))
@@ -122,10 +134,13 @@ public:
     _end(end)
   {}
 
+  LIBMESH_DEVICE_INLINE
   iterator begin() const { return _begin; }
 
+  LIBMESH_DEVICE_INLINE
   iterator end () const { return _end; }
 
+  LIBMESH_DEVICE_INLINE
   std::size_t size () const
   { return *_end - *_begin; }
 
@@ -138,6 +153,7 @@ private:
 
 
 template <typename T, typename T2>
+LIBMESH_DEVICE_INLINE
 typename IntRange<T>::iterator operator+ (T2 n, typename IntRange<T>::iterator i)
 {
   return i + n;
@@ -150,6 +166,7 @@ typename IntRange<T>::iterator operator+ (T2 n, typename IntRange<T>::iterator i
  * has a size() member).
  */
 template <typename T>
+LIBMESH_DEVICE_INLINE
 auto index_range(const T & sizable)
 {
   return IntRange<decltype(sizable.size())>(0, sizable.size());
@@ -173,6 +190,7 @@ IntRange<numeric_index_type> index_range(const NumericVector<T> & vec)
  * typing over calling the IntRange<T> constructor directly.
  */
 template <typename T>
+LIBMESH_DEVICE_INLINE
 IntRange<T> make_range(T beg, T end)
 {
   return {beg, end};
@@ -194,6 +212,7 @@ IntRange<T> make_range(T beg, T end)
  * exactly once rather than once per loop iteration.
  */
 template <typename T>
+LIBMESH_DEVICE_INLINE
 IntRange<T> make_range(T end)
 {
   return {T(0), end};
