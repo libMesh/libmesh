@@ -165,8 +165,6 @@ PetscMatrix<T>::init_without_preallocation (const numeric_index_type m_in,
       libmesh_assert_equal_to (n_local  % blocksize, 0);
       libmesh_assert_equal_to (m_global % blocksize, 0);
       libmesh_assert_equal_to (n_global % blocksize, 0);
-      libmesh_assert_equal_to (n_nz     % blocksize, 0);
-      libmesh_assert_equal_to (n_oz     % blocksize, 0);
 
       LibmeshPetscCall(MatSetType(this->_mat, MATBAIJ)); // Automatically chooses seqbaij or mpibaij
 
@@ -225,8 +223,13 @@ void PetscMatrix<T>::init (const numeric_index_type m_in,
   PetscInt n_oz       = static_cast<PetscInt>(noz);
 
 #ifdef LIBMESH_ENABLE_BLOCKED_STORAGE
+  PetscInt blocksize  = static_cast<PetscInt>(blocksize_in);
+
   if (blocksize > 1)
     {
+      libmesh_assert_equal_to (n_nz     % blocksize, 0);
+      libmesh_assert_equal_to (n_oz     % blocksize, 0);
+
       LibmeshPetscCall(MatSeqBAIJSetPreallocation(this->_mat, blocksize, n_nz/blocksize, NULL));
       LibmeshPetscCall(MatMPIBAIJSetPreallocation(this->_mat, blocksize,
                                                   n_nz/blocksize, NULL,
