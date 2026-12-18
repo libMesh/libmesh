@@ -573,6 +573,16 @@ private:
   /// The SCALAR variable
   static constexpr unsigned int _lambda = 1;
 };
+
+/**
+ * A \p LinearImplicitSystem that exposes its restriction to the reduced space
+ */
+class RestrictingSystem : public LinearImplicitSystem
+{
+public:
+  using LinearImplicitSystem::LinearImplicitSystem;
+  using LinearImplicitSystem::restrict_to_reduced_space;
+};
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -583,6 +593,7 @@ public:
   CPPUNIT_TEST(testReducedOperator);
   CPPUNIT_TEST(testReducedVector);
   CPPUNIT_TEST(testDualVectorTypes);
+  CPPUNIT_TEST(testReducedOptionsPrefix);
   CPPUNIT_TEST(testDualVectorIO);
 #ifdef LIBMESH_ENABLE_EXCEPTIONS
   CPPUNIT_TEST(testUnsupportedOperations);
@@ -835,6 +846,44 @@ private:
     es.reinit();
     CPPUNIT_ASSERT(dof_map.n_dofs() > old_n_dofs);
     check();
+  }
+
+  /**
+   * Under constraint elimination, the PETSc matrix and vectors of the reduced space read options
+   * with the options prefix of the system
+   */
+  void testReducedOptionsPrefix()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_square(mesh, 4, 4, 0., 1., 0., 1., QUAD4);
+
+    EquationSystems es(mesh);
+    auto & sys = es.add_system<RestrictingSystem>("sys");
+    sys.create_constraint_elimination();
+    const auto u = sys.add_variable("u", FIRST, LAGRANGE);
+    sys.get_dof_map().add_dirichlet_boundary(
+        DirichletBoundary({3}, {u}, ConstFunction<Number>(1.)));
+    sys.set_options_prefix("sys_");
+    es.init();
+
+    const auto prefix_of = [](PetscObject obj)
+    {
+      const char * prefix;
+      LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetOptionsPrefix(obj, &prefix));
+      return std::string(prefix ? prefix : "");
+    };
+    const auto vec_prefix = [&prefix_of](const NumericVector<Number> & vec)
+    { return prefix_of((PetscObject)cast_ref<const PetscVector<Number> &>(vec).vec()); };
+
+    CPPUNIT_ASSERT(dynamic_cast<ReducedSparseMatrix<Number> *>(sys.matrix));
+    CPPUNIT_ASSERT_EQUAL(
+        std::string("sys_"),
+        prefix_of((PetscObject)cast_ref<PetscMatrixBase<Number> &>(*sys.matrix).mat()));
+    CPPUNIT_ASSERT_EQUAL(std::string("sys_"), vec_prefix(*sys.rhs));
+    CPPUNIT_ASSERT_EQUAL(std::string("sys_"),
+                         vec_prefix(*sys.restrict_to_reduced_space(*sys.solution)));
   }
 
   /**
