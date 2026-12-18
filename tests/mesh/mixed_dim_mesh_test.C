@@ -1240,6 +1240,7 @@ void LowerDimAwayPartitioner::_do_partition (MeshBase & mesh,
 }
 
 
+#ifdef LIBMESH_ENABLE_AMR
 class MixedDimensionDistributedRefinement : public CppUnit::TestCase {
   /**
    * Given a DistributedMesh of QUAD4 elements with EDGE2 elements on
@@ -1254,10 +1255,8 @@ public:
   LIBMESH_CPPUNIT_TEST_SUITE( MixedDimensionDistributedRefinement );
 
 #if LIBMESH_DIM > 1
-#ifdef LIBMESH_ENABLE_AMR
   CPPUNIT_TEST( testNodes );
   CPPUNIT_TEST( testClonedNodes );
-#endif
 #endif
 
   CPPUNIT_TEST_SUITE_END();
@@ -1358,10 +1357,12 @@ public:
   }
 };
 
+CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionDistributedRefinement );
+#endif
+
 
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionMeshTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionRefinedMeshTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinement );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinementTriangle );
 CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionNonUniformRefinement3D );
-CPPUNIT_TEST_SUITE_REGISTRATION( MixedDimensionDistributedRefinement );
