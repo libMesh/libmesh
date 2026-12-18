@@ -23,7 +23,10 @@
 #include "libmesh/tensor_value.h"
 
 // C++ headers
+#include <algorithm>
+#include <limits>
 #include <numeric> // std::iota
+#include <utility>
 
 namespace libMesh
 {
@@ -396,13 +399,20 @@ void C0Polygon::retriangulate()
   // angle and strip it out as a triangle.
   while (remaining_nodes.size() > 2)
     {
-      Real min_cos_angle = 1;
+      // An ear with another vertex inside it or on its boundary would
+      // overlap later triangles or leave a degenerate polygon behind,
+      // so we first rank ears by how deep inside them the innermost
+      // other vertex is, and then by their angle
+      std::pair<Real, Real> best {std::numeric_limits<Real>::max(), 1};
       int best_vertex = -1;
+      // The polygon left to triangulate shrinks as we strip ears off
+      const auto n_remaining = remaining_nodes.size();
+
       for (auto n : index_range(remaining_nodes))
         {
           const Point & pn = this->point(remaining_nodes[n]);
-          const Point & pnext = this->point(remaining_nodes[(n+1)%ns]);
-          const Point & pprev = this->point(remaining_nodes[(n+ns-1)%ns]);
+          const Point & pnext = this->point(remaining_nodes[(n+1)%n_remaining]);
+          const Point & pprev = this->point(remaining_nodes[(n+n_remaining-1)%n_remaining]);
           const Point vprev = (pn - pprev).unit();
           const Point vnext = (pnext - pn).unit();
 
@@ -410,19 +420,42 @@ void C0Polygon::retriangulate()
           if (sign_check <= 0)
             continue;
 
-          const Real cos_angle = vprev * vnext;
-          if (cos_angle < min_cos_angle)
+          // Depth is measured by the sines of the angles which a vertex
+          // makes with the sides of the ear, positive inside it.
+          // Vertices further than TOLERANCE outside don't matter.
+          Real depth = -TOLERANCE;
+          for (auto m : index_range(remaining_nodes))
             {
-              min_cos_angle = cos_angle;
+              if (m == n ||
+                  m == (n+1)%n_remaining ||
+                  m == (n+n_remaining-1)%n_remaining)
+                continue;
+
+              const Point & pm = this->point(remaining_nodes[m]);
+              auto inward = [&pm, &plane_normal](const Point & a, const Point & b)
+              {
+                return Real(((b - a).unit().cross((pm - a).unit())) * plane_normal);
+              };
+
+              const Real s0 = inward(pprev, pn);
+              const Real s1 = inward(pn, pnext);
+              const Real s2 = inward(pnext, pprev);
+              depth = std::max(depth, std::min({s0, s1, s2}));
+            }
+
+          const std::pair<Real, Real> badness {depth, vprev * vnext};
+          if (badness < best)
+            {
+              best = badness;
               best_vertex = n;
             }
         }
 
       libmesh_assert(best_vertex >= 0);
 
-      this->_triangulation.push_back({remaining_nodes[(best_vertex+ns-1)%ns],
+      this->_triangulation.push_back({remaining_nodes[(best_vertex+n_remaining-1)%n_remaining],
                                       remaining_nodes[best_vertex],
-                                      remaining_nodes[(best_vertex+1)%ns]});
+                                      remaining_nodes[(best_vertex+1)%n_remaining]});
       remaining_nodes.erase(remaining_nodes.begin()+best_vertex);
     }
 }

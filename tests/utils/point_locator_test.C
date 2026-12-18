@@ -1,8 +1,11 @@
+#include <libmesh/face_c0polygon.h>
+#include <libmesh/fe_map.h>
 #include <libmesh/mesh.h>
 #include <libmesh/mesh_generation.h>
 #include <libmesh/elem.h>
 #include <libmesh/node.h>
 #include <libmesh/parallel.h>
+#include <libmesh/replicated_mesh.h>
 
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
@@ -18,6 +21,13 @@ public:
   LIBMESH_CPPUNIT_TEST_SUITE( PointLocatorTest );
 
   CPPUNIT_TEST( testLocatorOnEdge3 );
+#if LIBMESH_DIM > 1
+  CPPUNIT_TEST( testLocatorOnSkewedC0Polygon );
+  CPPUNIT_TEST( testInverseMapNearC0PolygonSides );
+#endif
+#if LIBMESH_DIM > 2
+  CPPUNIT_TEST( testLocatorOnOffsetC0Polyhedron );
+#endif
 #if LIBMESH_DIM > 1
   CPPUNIT_TEST( testLocatorOnQuad9 );
   CPPUNIT_TEST( testLocatorOnTri6 );
@@ -196,6 +206,123 @@ public:
 
     // Note: Tri3::contains_point() returns true for points which are
     // out-of-plane by less than TOLERANCE by default.
+    if (elem)
+      CPPUNIT_ASSERT(elem->contains_point(p));
+  }
+
+  void testLocatorOnSkewedC0Polygon()
+  {
+    LOG_UNIT_TEST;
+
+    ReplicatedMesh mesh(*TestCommWorld);
+
+    // A convex quadrilateral, with a skewed enough map from its
+    // reference element to defeat a Newton iteration
+    const std::vector<Point> points {{0,0}, {4,0}, {2,3}, {1,2}};
+
+    std::unique_ptr<Elem> polygon = std::make_unique<C0Polygon>(4);
+    for (auto i : index_range(points))
+      polygon->set_node(i, mesh.add_point(points[i], i));
+    polygon->set_id() = 0;
+    const Elem * elem = mesh.add_elem(std::move(polygon));
+    mesh.prepare_for_use();
+
+    std::unique_ptr<PointLocatorBase> locator = mesh.sub_point_locator();
+
+    // The vertex average, and points near every vertex
+    const Point center = elem->vertex_average();
+    std::vector<Point> queries {center};
+    for (const Point & vertex : points)
+      queries.push_back(center + (vertex - center) * 0.9);
+
+    for (const Point & p : queries)
+      {
+        CPPUNIT_ASSERT(elem->contains_point(p));
+        CPPUNIT_ASSERT_EQUAL(elem, (*locator)(p));
+
+        const Point ref = FEMap::inverse_map(2, elem, p);
+        CPPUNIT_ASSERT(elem->on_reference_element(ref));
+        LIBMESH_ASSERT_FP_EQUAL(0, (FEMap::map(2, elem, ref) - p).norm(),
+                                TOLERANCE*TOLERANCE);
+      }
+
+    // Points just outside each side must not be mapped into the
+    // reference element
+    for (auto i : index_range(points))
+      for (const Real t : {0.1, 0.5, 0.9})
+        {
+          const Point on_side =
+            points[i]*(1-t) + points[(i+1)%points.size()]*t;
+          const Point p = center + (on_side - center) * 1.05;
+          CPPUNIT_ASSERT(!elem->contains_point(p));
+          CPPUNIT_ASSERT(!elem->on_reference_element
+                         (FEMap::inverse_map(2, elem, p)));
+        }
+  }
+
+  void testInverseMapNearC0PolygonSides()
+  {
+    LOG_UNIT_TEST;
+
+    std::vector<std::unique_ptr<Node>> nodes;
+    auto build_polygon = [&nodes](const std::vector<Point> & points)
+    {
+      auto polygon = std::make_unique<C0Polygon>(points.size());
+      for (auto i : index_range(points))
+        {
+          nodes.push_back(Node::build(points[i], nodes.size()));
+          polygon->set_node(i, nodes.back().get());
+        }
+      return polygon;
+    };
+
+    // A hanging node on the bottom side, which makes one of the default
+    // subtriangles degenerate
+    const auto hanging = build_polygon({{0,0}, {1,0}, {2,0}, {2,2}, {0,2}});
+    CPPUNIT_ASSERT(hanging->contains_point(Point(1, 0.1)));
+    CPPUNIT_ASSERT(!hanging->on_reference_element
+                   (FEMap::inverse_map(2, hanging.get(), Point(1, -0.1))));
+
+    // Just outside a side: by more than TOLERANCE in the barycentric
+    // coordinates of a subtriangle, but by less on the reference element
+    const auto pentagon = build_polygon({{0,0}, {2,0}, {2,1}, {1,2}, {0,1}});
+    CPPUNIT_ASSERT(pentagon->contains_point(Point(1, -1.02*TOLERANCE)));
+  }
+
+  void testLocatorOnOffsetC0Polyhedron()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+
+    // Elements well away from the origin of physical space
+    MeshTools::Generation::build_cube (mesh, 2, 2, 2,
+                                       2., 3., 4., 5., 6., 7.,
+                                       C0POLYHEDRON);
+
+    std::unique_ptr<PointLocatorBase> locator = mesh.sub_point_locator();
+
+    if (!mesh.is_serial())
+      locator->enable_out_of_mesh_mode();
+
+    for (const auto & elem : mesh.active_local_element_ptr_range())
+      {
+        const Point p = elem->vertex_average();
+        CPPUNIT_ASSERT(elem->contains_point(p));
+
+        LIBMESH_ASSERT_FP_EQUAL(0, (FEMap::inverse_map(3, elem, p) - p).norm(),
+                                TOLERANCE*TOLERANCE);
+      }
+
+    // Look up a point which is in just one of the eight elements
+    const Point p(2.3, 4.3, 6.3);
+    const Elem * elem = (*locator)(p);
+
+    bool found_elem = elem;
+    if (!mesh.is_serial())
+      mesh.comm().max(found_elem);
+
+    CPPUNIT_ASSERT(found_elem);
     if (elem)
       CPPUNIT_ASSERT(elem->contains_point(p));
   }

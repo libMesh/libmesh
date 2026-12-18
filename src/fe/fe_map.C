@@ -20,6 +20,7 @@
 // Local includes
 #include "libmesh/fe.h"
 #include "libmesh/elem.h"
+#include "libmesh/face_polygon.h"
 #include "libmesh/libmesh_logging.h"
 #include "libmesh/fe_interface.h"
 #include "libmesh/fe_macro.h"
@@ -36,7 +37,86 @@
 // C++ includes
 #include <cstdlib> // *must* precede <cmath> for proper std:abs() on PGI, Sun Studio CC
 #include <cmath> // for std::sqrt, std::abs
+#include <limits>
 #include <memory>
+#include <utility>
+
+namespace
+{
+using namespace libMesh;
+
+// A C0 polygon maps each of its reference subtriangles affinely, so we
+// can invert its map directly.  Newton iteration on such a piecewise
+// linear map can converge to a point outside the reference element.
+Point inverse_map_c0polygon (const Polygon & poly,
+                             const Point & p,
+                             const bool secure)
+{
+  Point ref;
+
+  // We want the subtriangle which contains p, or which comes closest to
+  // containing it, and if there is a tie then the one whose plane is
+  // nearest to p.
+  constexpr Real none = std::numeric_limits<Real>::max();
+  std::pair<Real, Real> best {none, none};
+  bool invertible = false;
+
+  for (auto t : make_range(poly.n_subtriangles()))
+    {
+      const auto tri = poly.subtriangle(t);
+      const Point x0 = poly.point(tri[0]);
+      const Point v1 = poly.point(tri[1]) - x0;
+      const Point v2 = poly.point(tri[2]) - x0;
+      const Point d = p - x0;
+      const Real G11 = v1*v1, G12 = v1*v2, G22 = v2*v2;
+      const Real det = G11*G22 - G12*G12;
+
+      // det/(G11*G22) is the squared sine of the angle between v1 and
+      // v2, so this skips vertices which are collinear up to roundoff
+      if (det <= TOLERANCE*TOLERANCE*G11*G22)
+        continue;
+      invertible = true;
+
+      const Real xi = (G22*(v1*d) - G12*(v2*d)) / det;
+      const Real eta = (G11*(v2*d) - G12*(v1*d)) / det;
+
+      const auto m = poly.master_subtriangle(t);
+      const Point candidate = m[0] + (m[1]-m[0])*xi + (m[2]-m[0])*eta;
+
+      // How far outside this subtriangle p is, with violations at the
+      // level of roundoff counting as containment
+      const Real violation = std::max(-std::min({xi, eta, 1-xi-eta}),
+                                      Real(TOLERANCE*TOLERANCE));
+
+      // Extrapolating across a diagonal can land in the reference
+      // element, which would claim that a point outside the polygon is
+      // inside it
+      if (violation > TOLERANCE && poly.on_reference_element(candidate, 0))
+        continue;
+
+      const std::pair<Real, Real> badness
+        {violation, (v1*xi + v2*eta - d).norm_sq()};
+
+      if (badness < best)
+        {
+          best = badness;
+          ref = candidate;
+        }
+    }
+
+  if (secure && !invertible)
+    libmesh_degenerate_mapping_msg
+      ("inverse_map found a singular Jacobian in element " << poly.id());
+
+  // Like the Newton iteration below, return a far away point when we
+  // have no answer
+  if (best.first == none)
+    return Point(1e6, 1e6);
+
+  return ref;
+}
+
+}
 
 namespace libMesh
 {
@@ -1534,6 +1614,16 @@ Point FEMap::inverse_map (const unsigned int dim,
 
   // Start logging the map inversion.
   LOG_ONE_ENTITY_SCOPE("inverse_map()", "FEMap");
+
+  // The reference space of a C0 polyhedron is its physical space, so
+  // there is nothing to invert.  Newton iteration would start from the
+  // origin, which need not be anywhere near the element.
+  if (elem->type() == C0POLYHEDRON)
+    return physical_point;
+
+  if (elem->type() == C0POLYGON)
+    return inverse_map_c0polygon(*cast_ptr<const Polygon *>(elem),
+                                 physical_point, secure);
 
   // How much did the point on the reference
   // element change by in this Newton step?
