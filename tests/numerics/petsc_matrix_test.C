@@ -34,6 +34,8 @@ public:
 #if PETSC_RELEASE_GREATER_EQUALS(3, 23, 0)
   CPPUNIT_TEST(testPetscCopyFromHash);
 #endif
+  CPPUNIT_TEST(testPetscBlockedInit);
+  CPPUNIT_TEST(testPetscBlockedInitArrays);
   // CPPUNIT_TEST(testPetscHDF5Read);
   // CPPUNIT_TEST(testPetscHDF5Write);
 
@@ -109,6 +111,29 @@ public:
     CPPUNIT_ASSERT_LESS(TOLERANCE, mat_to_read->l1_norm());
   }
 
+  void testPetscBlockedInit()
+  {
+    const numeric_index_type m = blocksize, M = m * my_comm->size();
+
+    // One block on the diagonal, one coupling to the next processor
+    PetscMatrix<Number> mat(*my_comm);
+    mat.init(M, M, m, m, /*nnz=*/blocksize, /*noz=*/blocksize, blocksize);
+    checkBlocked(mat);
+  }
+
+
+  void testPetscBlockedInitArrays()
+  {
+    const numeric_index_type m = blocksize, M = m * my_comm->size();
+
+    // The same pattern, given as scalar entries per row
+    const std::vector<numeric_index_type> n_nz(m, blocksize), n_oz(m, blocksize);
+
+    PetscMatrix<Number> mat(*my_comm);
+    mat.init(M, M, m, m, n_nz, n_oz, blocksize);
+    checkBlocked(mat);
+  }
+
 #if PETSC_RELEASE_GREATER_EQUALS(3, 23, 0)
   void testPetscCopyFromHash()
   {
@@ -129,7 +154,45 @@ public:
       CPPUNIT_ASSERT_EQUAL((*copy)(my_comm->rank(), j), static_cast<Number>(my_comm->rank() * j));
   }
 #endif
+
+private:
+
+  static constexpr numeric_index_type blocksize = 2;
+
+  void checkBlocked(PetscMatrix<Number> & mat);
 };
+
+void PetscMatrixTest::checkBlocked(PetscMatrix<Number> & mat)
+{
+  PetscInt petsc_blocksize;
+  LibmeshPetscCall2(mat.comm(), MatGetBlockSize(mat.mat(), &petsc_blocksize));
+  CPPUNIT_ASSERT_EQUAL(static_cast<PetscInt>(blocksize), petsc_blocksize);
+
+#ifdef LIBMESH_ENABLE_BLOCKED_STORAGE
+  PetscBool is_baij;
+  LibmeshPetscCall2(mat.comm(), PetscObjectTypeCompareAny((PetscObject)mat.mat(), &is_baij,
+                                                        MATSEQBAIJ, MATMPIBAIJ, ""));
+  CPPUNIT_ASSERT(is_baij);
+#endif
+
+  // Fill our diagonal block and the block coupling us to the next
+  // processor.  With one processor these are the same block.
+  const auto rank = my_comm->rank();
+  const auto next = (rank + 1) % my_comm->size();
+  auto value = [](numeric_index_type i, numeric_index_type j)
+    { return static_cast<Number>(10. * i + j + 1.); };
+
+  for (const auto block : {rank, next})
+    for (const auto i : make_range(rank * blocksize, (rank + 1) * blocksize))
+      for (const auto j : make_range(block * blocksize, (block + 1) * blocksize))
+        mat.set(i, j, value(i, j));
+  mat.close();
+
+  for (const auto block : {rank, next})
+    for (const auto i : make_range(rank * blocksize, (rank + 1) * blocksize))
+      for (const auto j : make_range(block * blocksize, (block + 1) * blocksize))
+        LIBMESH_ASSERT_NUMBERS_EQUAL(value(i, j), mat(i, j), TOLERANCE);
+}
 
 CPPUNIT_TEST_SUITE_REGISTRATION(PetscMatrixTest);
 
