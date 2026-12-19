@@ -27,6 +27,7 @@ unit_tests_sources = \
   base/nonmanifold_coupling_test.C \
   base/multi_evaluable_pred_test.C \
   fe/fe_bernstein_test.C \
+  fe/fe_cache_test.C \
   fe/fe_clough_test.C \
   fe/fe_hdiv_grad_test.C \
   fe/fe_hermite_test.C \
