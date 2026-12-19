@@ -29,6 +29,9 @@
 #include "libmesh/quadrature_gauss.h"
 #include "libmesh/libmesh_singleton.h"
 
+// C++ includes
+#include <limits>
+
 namespace {
   // Put this outside a templated class, so we only get 1 warning
   // during our unit tests, not 1 warning for each of the zillion FE
@@ -174,8 +177,21 @@ template <unsigned int Dim, FEFamily T>
 bool FE<Dim,T>::matches_cache(const Elem * elem)
 {
   bool m = cached_nodes.size() == elem->n_nodes();
+  // The cache is meant for translated copies of the cached element.
+  // Their node positions relative to node 0 differ from the cached
+  // ones only by the round-off of the node coordinates, which scales
+  // with the coordinates and not with the element size. Rounding each
+  // coordinate and each difference to nearest changes a relative
+  // position by at most the machine epsilon times the sum of the
+  // coordinate magnitudes; the factor 4 allows for coordinates that
+  // are a few units in the last place away from an exact translation.
+  // Any larger difference, such as a finite difference perturbation of
+  // a node, is a change of the element shape.
+  const Real tol = 4 * std::numeric_limits<Real>::epsilon();
   for (unsigned n = 1; m && n < elem->n_nodes(); n++)
-    m = (elem->point(n) - elem->point(0)).relative_fuzzy_equals(cached_nodes[n] - cached_nodes[0]);
+    m = ((elem->point(n) - elem->point(0)) - (cached_nodes[n] - cached_nodes[0])).l1_norm() <=
+        tol * (elem->point(n).l1_norm() + elem->point(0).l1_norm() +
+               cached_nodes[n].l1_norm() + cached_nodes[0].l1_norm());
 
   if (FEInterface::orientation_dependent(T))
     {
