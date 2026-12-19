@@ -126,11 +126,12 @@ private:
         if (reverse)
           r(0) = -r(0);
         Point x(r(0) + 0.1*r(1)*r(1) + 0.05*std::sin(Real(n)),
-                r(1) + 0.1*r(0)*r(2) + 0.05*std::cos(Real(2*n)),
-                0.1*r(0)*r(1) + 0.05*std::sin(Real(3*n)));
+                r(1) + 0.05*std::cos(Real(2*n)));
+#if LIBMESH_DIM > 2
+        x(1) += 0.1*r(0)*r(2);
+        x(2) = 0.1*r(0)*r(1) + 0.05*std::sin(Real(3*n));
         if (elem->dim() > 2)
           x(2) += r(2);
-#if LIBMESH_DIM > 2
         if (tilt)
           x = tilt_rotation() * x;
 #else
