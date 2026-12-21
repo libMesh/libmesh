@@ -154,17 +154,21 @@ void StaticCondensation::init()
   const auto n = _reduced_dof_map.n_dofs();
   const auto n_local =
       (_parallel_type == SERIAL) ? _reduced_dof_map.n_dofs() : _reduced_dof_map.n_local_dofs();
-  _reduced_solver = LinearSolver<Number>::build(this->comm());
+  // The reduced solver, matrix, and RHS read options with one prefix
   const std::string & sys_prefix = _system.options_prefix();
-  _reduced_solver->init(
-    ((sys_prefix.empty() ? _system.name() + "_" : sys_prefix) + "condensed_").c_str());
+  const std::string reduced_prefix =
+      (sys_prefix.empty() ? _system.name() + "_" : sys_prefix) + "condensed_";
+  _reduced_solver = LinearSolver<Number>::build(this->comm());
+  _reduced_solver->init(reduced_prefix.c_str());
   _reduced_rhs = NumericVector<Number>::build(this->comm());
+  _reduced_rhs->set_options_prefix(reduced_prefix);
   // Init the RHS vector so we can conveniently get processor row offsets
   _reduced_rhs->init(n, n_local);
 
   // Initialize the reduced system matrix
   _sp = &_reduced_dof_map.reduced_sparsity();
   _reduced_sys_mat = SparseMatrix<Number>::build(this->comm());
+  _reduced_sys_mat->set_options_prefix(reduced_prefix);
   if (auto * const petsc_mat = dynamic_cast<PetscMatrix<Number> *>(_reduced_sys_mat.get()))
     {
       // Optimization for PETSc. This is critical for problems in which there are SCALAR dofs that

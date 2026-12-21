@@ -24,6 +24,7 @@
 #include <libmesh/periodic_boundary.h>
 #include <libmesh/point_locator_base.h>
 #include <libmesh/petsc_diff_solver.h>
+#include <libmesh/petsc_linear_solver.h>
 #include <libmesh/petsc_matrix.h>
 #include <libmesh/qoi_set.h>
 #include <libmesh/quadrature_gauss.h>
@@ -583,6 +584,17 @@ public:
   using LinearImplicitSystem::LinearImplicitSystem;
   using LinearImplicitSystem::restrict_to_reduced_space;
 };
+
+/**
+ * \returns The options prefix of a PETSc object
+ */
+std::string
+prefix_of(PetscObject obj)
+{
+  const char * prefix;
+  LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetOptionsPrefix(obj, &prefix));
+  return std::string(prefix ? prefix : "");
+}
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -868,13 +880,7 @@ private:
     sys.set_options_prefix("sys_");
     es.init();
 
-    const auto prefix_of = [](PetscObject obj)
-    {
-      const char * prefix;
-      LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetOptionsPrefix(obj, &prefix));
-      return std::string(prefix ? prefix : "");
-    };
-    const auto vec_prefix = [&prefix_of](const NumericVector<Number> & vec)
+    const auto vec_prefix = [](const NumericVector<Number> & vec)
     { return prefix_of((PetscObject)cast_ref<const PetscVector<Number> &>(vec).vec()); };
 
     CPPUNIT_ASSERT(dynamic_cast<ReducedSparseMatrix<Number> *>(sys.matrix));
@@ -1189,6 +1195,22 @@ private:
 
     for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
       sys->solve();
+
+    // The condensed matrix and RHS read options with the prefix of their solver
+    for (auto * sys : {&sc_sys, &ce_sys})
+      {
+        auto & sc = cast_ref<StaticCondensation &>(sys->get_system_matrix());
+        const std::string condensed_prefix = sys->name() + "_condensed_";
+        const KSP ksp = cast_ref<PetscLinearSolver<Number> &>(sc.reduced_system_solver()).ksp();
+        Vec rhs;
+        LibmeshPetscCall2(mesh.comm(), KSPGetRhs(ksp, &rhs));
+        CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)ksp));
+        CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)rhs));
+        CPPUNIT_ASSERT_EQUAL(
+            condensed_prefix,
+            prefix_of((PetscObject)cast_ref<const PetscMatrixBase<Number> &>(sc.get_condensed_mat())
+                          .mat()));
+      }
 
     for (const auto & [name, value] : options)
       {
