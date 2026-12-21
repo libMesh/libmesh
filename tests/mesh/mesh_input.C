@@ -2248,6 +2248,16 @@ public:
 //    std::cout << "W1inf_norm = " << W1inf_norm << std::endl;
     // W1_inf seems more sensitive to FP error...
     LIBMESH_ASSERT_FP_EQUAL(W1inf_norm, expected_norms[3], 10*my_tolerance);
+
+    // The same projection should work with only a system tolerance
+    // and a shared iteration limit that would prevent the solve.
+    sys.parameters = es.parameters;
+    es.parameters.remove("linear solver tolerance");
+    es.parameters.set<unsigned int>("linear solver maximum iterations") = 0;
+    sys.solution->zero();
+    sys.project_solution(sin_x_plus_cos_y, nullptr, es.parameters);
+    LIBMESH_ASSERT_FP_EQUAL(sys.calculate_norm(*sys.solution, 0, L2, &skip_dimensions),
+                            L2_norm, my_tolerance);
   }
 
   void testDynaFileMappings (const std::string & filename, std::array<Real, 4> expected_norms)

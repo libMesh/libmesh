@@ -2253,9 +2253,15 @@ void System::solve_for_unconstrained_dofs(NumericVector<Number> & vec,
   std::unique_ptr<LinearSolver<Number>> linear_solver =
     LinearSolver<Number>::build(this->comm());
 
-  linear_solver->solve(*mat, vec, *rhs,
-                       double(this->get_equation_systems().parameters.get<Real>("linear solver tolerance")),
-                       this->get_equation_systems().parameters.get<unsigned int>("linear solver maximum iterations"));
+  const auto & es = this->get_equation_systems();
+  const Real tol = parameters.have_parameter<Real>("linear solver tolerance") ?
+    parameters.get<Real>("linear solver tolerance") :
+    es.parameters.get<Real>("linear solver tolerance");
+  const unsigned int maxits = parameters.have_parameter<unsigned int>("linear solver maximum iterations") ?
+    parameters.get<unsigned int>("linear solver maximum iterations") :
+    es.parameters.get<unsigned int>("linear solver maximum iterations");
+
+  linear_solver->solve(*mat, vec, *rhs, double(tol), maxits);
 
   LinearConvergenceReason conv_flag = linear_solver->get_converged_reason();
   libmesh_error_msg_if(conv_flag < 0, "Projection to unconstrained DoF space failed: " << Utility::enum_to_string(conv_flag) << std::endl);
