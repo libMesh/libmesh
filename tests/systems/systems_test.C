@@ -40,6 +40,10 @@
 #include <libmesh/nonlinear_solver.h>
 #include <libmesh/petsc_linear_solver.h>
 #include <libmesh/petsc_nonlinear_solver.h>
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+#include <libmesh/optimization_system.h>
+#include <libmesh/tao_optimization_solver.h>
+#endif
 #ifdef LIBMESH_HAVE_SLEPC
 #include <libmesh/eigen_system.h>
 #include <libmesh/enum_eigen_solver_type.h>
@@ -507,6 +511,9 @@ public:
   CPPUNIT_TEST( testPetscOptionsPrefix );
   CPPUNIT_TEST( testPetscSolverOptionsPrefix );
 #endif
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+  CPPUNIT_TEST( testTaoOptionsPrefix );
+#endif
 #ifdef LIBMESH_HAVE_SLEPC
   CPPUNIT_TEST( testSlepcEigenOptionsPrefix );
 #endif
@@ -958,6 +965,30 @@ public:
     CPPUNIT_ASSERT_EQUAL(std::string(""), old.options_prefix());
     CPPUNIT_ASSERT(!old.prefix_with_name());
 #endif
+  }
+#endif
+
+
+
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+  void testTaoOptionsPrefix()
+  {
+    LOG_UNIT_TEST;
+
+    if (default_solver_package() != PETSC_SOLVERS)
+      return;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_line(mesh, 4, 0., 1., EDGE2);
+    EquationSystems es(mesh);
+    OptimizationSystem & sys = es.add_system<OptimizationSystem>("Opt");
+    sys.add_variable("u", FIRST);
+    es.init();
+    sys.set_options_prefix("opt_");
+
+    // The TAO is created at its first access, with the system prefix
+    auto & solver = cast_ref<TaoOptimizationSolver<Number> &>(*sys.optimization_solver);
+    CPPUNIT_ASSERT_EQUAL(std::string("opt_"), petsc_options_prefix((PetscObject)solver.tao()));
   }
 #endif
 

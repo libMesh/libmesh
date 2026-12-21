@@ -458,6 +458,10 @@ void TaoOptimizationSolver<T>::init ()
 
       LibmeshPetscCall(TaoCreate(this->comm().get(),&_tao));
 
+      const std::string & prefix = this->system().options_prefix();
+      if (!prefix.empty())
+        LibmeshPetscCall(TaoSetOptionsPrefix(_tao, prefix.c_str()));
+
       // We call TaoSetFromOptions twice: once here, before setting
       // custom options programmatically, and a second time in
       // solve(), after.
