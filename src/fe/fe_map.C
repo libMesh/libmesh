@@ -453,7 +453,8 @@ void FEMap::compute_single_point_map(const unsigned int dim,
 {
   // This map supplies both the mapping shape functions and the storage
   this->compute_single_point_map(dim, qw, elem, p, elem_nodes,
-                                 compute_second_derivatives, *this);
+                                 compute_second_derivatives,
+                                 this->get_calculations(), *this);
 }
 
 
@@ -1282,10 +1283,11 @@ template LIBMESH_EXPORT void FEMap::init_reference_to_physical_map<2>( const std
 template LIBMESH_EXPORT void FEMap::init_reference_to_physical_map<3>( const std::vector<Point> &, const Elem *);
 template LIBMESH_EXPORT void FEMap::compute_single_point_map<std::vector<const Node *>, FEMap>
   (const unsigned int, const std::vector<Real> &, const Elem *, unsigned int,
-   const std::vector<const Node *> &, bool, FEMap &) const;
+   const std::vector<const Node *> &, bool, const FEMapCalculations &, FEMap &) const;
 template LIBMESH_EXPORT void FEMap::compute_single_point_map<std::vector<const Node *>, FEMapData<Real>>
   (const unsigned int, const std::vector<Real> &, const Elem *, unsigned int,
-   const std::vector<const Node *> &, bool, FEMapData<Real> &) const;
+   const std::vector<const Node *> &, bool, const FEMapCalculations &,
+   FEMapData<Real> &) const;
 
 // subdivision elements are implemented only for 2D meshes & reimplement
 // the inverse_maps method separately

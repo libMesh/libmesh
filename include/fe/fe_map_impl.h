@@ -58,6 +58,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
                                      unsigned int p,
                                      const NodeContainer & elem_nodes,
                                      bool compute_second_derivatives,
+                                     const FEMapCalculations & calculations,
                                      MapData & data) const
 {
   // The scalar type of the map, Real for an FEMap
@@ -74,11 +75,11 @@ void FEMap::compute_single_point_map(const unsigned int dim,
   // this parameter is only accounted for if LIBMESH_DIM==2.
   libmesh_ignore(compute_second_derivatives);
 
-  if (data.calculate_xyz)
+  if (calculations.calculate_xyz)
     libmesh_assert_equal_to(phi_map.size(), elem_nodes.size());
 
   auto check_for_degenerate_map =
-    [this, elem, p, &data]
+    [this, elem, p, &calculations, &data]
     (RealType det_J) {
     if (det_J <= jacobian_tolerance)
       {
@@ -91,7 +92,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
             failing = true;
             std::string elem_info = elem->get_info();
             failing = false;
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               {
                 libmesh_degenerate_mapping_msg
                   ("Jacobian " << det_J << " at or under tolerance " <<
@@ -125,9 +126,9 @@ void FEMap::compute_single_point_map(const unsigned int dim,
     case 0:
       {
         const auto & elem_point = node_point(elem_nodes[0]);
-        if (data.calculate_xyz)
+        if (calculations.calculate_xyz)
           data.xyz[p] = elem_point;
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             data.jac[p] = 1.0;
             data.JxW[p] = qw[p];
@@ -140,12 +141,12 @@ void FEMap::compute_single_point_map(const unsigned int dim,
     case 1:
       {
         // Clear the entities that will be summed
-        if (data.calculate_xyz)
+        if (calculations.calculate_xyz)
           data.xyz[p].zero();
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           data.dxyzdxi_map[p].zero();
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-        if (data.calculate_d2xyz)
+        if (calculations.calculate_d2xyz)
           {
             data.d2xyzdxi2_map[p].zero();
             // Inverse map second derivatives
@@ -160,12 +161,12 @@ void FEMap::compute_single_point_map(const unsigned int dim,
             // excessive temporaries in the inner loop
             const auto & elem_point = node_point(elem_nodes[i]);
 
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               data.xyz[p].add_scaled          (elem_point, phi_map[i][p]    );
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               data.dxyzdxi_map[p].add_scaled  (elem_point, dphidxi_map[i][p]);
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               data.d2xyzdxi2_map[p].add_scaled(elem_point, d2phidxi2_map[i][p]);
 #endif
           }
@@ -188,7 +189,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
         //
         // jac = sqrt( (dx/dxi)^2 + (dy/dxi)^2 + (dz/dxi)^2 )
 
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             data.jac[p] = data.dxyzdxi_map[p].norm();
 
@@ -211,7 +212,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
 
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
 
-        if (data.calculate_d2xyz)
+        if (calculations.calculate_d2xyz)
           {
 #if LIBMESH_DIM == 1
             // Compute inverse map second derivatives for 1D-element-living-in-1D case
@@ -334,16 +335,16 @@ void FEMap::compute_single_point_map(const unsigned int dim,
         // Compute the (x,y) values at the quadrature points,
         // the Jacobian at the quadrature points
 
-        if (data.calculate_xyz)
+        if (calculations.calculate_xyz)
           data.xyz[p].zero();
 
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             data.dxyzdxi_map[p].zero();
             data.dxyzdeta_map[p].zero();
           }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-        if (data.calculate_d2xyz)
+        if (calculations.calculate_d2xyz)
           {
             data.d2xyzdxi2_map[p].zero();
             data.d2xyzdxideta_map[p].zero();
@@ -362,16 +363,16 @@ void FEMap::compute_single_point_map(const unsigned int dim,
             // excessive temporaries in the inner loop
             const auto & elem_point = node_point(elem_nodes[i]);
 
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               data.xyz[p].add_scaled          (elem_point, phi_map[i][p]     );
 
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               {
                 data.dxyzdxi_map[p].add_scaled      (elem_point, dphidxi_map[i][p] );
                 data.dxyzdeta_map[p].add_scaled     (elem_point, dphideta_map[i][p]);
               }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               {
                 data.d2xyzdxi2_map[p].add_scaled    (elem_point, d2phidxi2_map[i][p]);
                 data.d2xyzdxideta_map[p].add_scaled (elem_point, d2phidxideta_map[i][p]);
@@ -380,7 +381,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
 #endif
           }
 
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             // compute the jacobian once
             const RealType dx_dxi = data.dxyzdxi_map[p](0),
@@ -484,7 +485,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
 
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
 
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               {
                 // Compute inverse map second derivative values for
                 // 2D-element-living-in-3D case.  We pursue a least-squares
@@ -573,16 +574,16 @@ void FEMap::compute_single_point_map(const unsigned int dim,
         // the Jacobian at the quadrature point
 
         // Clear the entities that will be summed
-        if (data.calculate_xyz)
+        if (calculations.calculate_xyz)
           data.xyz[p].zero           ();
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             data.dxyzdxi_map[p].zero   ();
             data.dxyzdeta_map[p].zero  ();
             data.dxyzdzeta_map[p].zero ();
           }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-        if (data.calculate_d2xyz)
+        if (calculations.calculate_d2xyz)
           {
             data.d2xyzdxi2_map[p].zero();
             data.d2xyzdxideta_map[p].zero();
@@ -608,16 +609,16 @@ void FEMap::compute_single_point_map(const unsigned int dim,
             // excessive temporaries in the inner loop
             const auto & elem_point = node_point(elem_nodes[i]);
 
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               data.xyz[p].add_scaled           (elem_point, phi_map[i][p]      );
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               {
                 data.dxyzdxi_map[p].add_scaled   (elem_point, dphidxi_map[i][p]  );
                 data.dxyzdeta_map[p].add_scaled  (elem_point, dphideta_map[i][p] );
                 data.dxyzdzeta_map[p].add_scaled (elem_point, dphidzeta_map[i][p]);
               }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               {
                 data.d2xyzdxi2_map[p].add_scaled      (elem_point,
                                                        d2phidxi2_map[i][p]);
@@ -635,7 +636,7 @@ void FEMap::compute_single_point_map(const unsigned int dim,
 #endif
           }
 
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             // compute the jacobian
             const RealType
@@ -824,6 +825,7 @@ void FEMap::compute_face_map(int dim,
                              const NodeContainer & side_nodes,
                              const std::vector<VectorValue<RealType>> & parent_dxyzdxi,
                              const std::vector<VectorValue<RealType>> & parent_dxyzdeta,
+                             const FEMapCalculations & calculations,
                              MapData & data) const
 {
   // Parent map derivatives of another scalar type, e.g. Real ones for a
@@ -856,12 +858,12 @@ void FEMap::compute_face_map(int dim,
 
         // Resize the vectors to hold data at the quadrature points
         {
-          if (data.calculate_xyz)
+          if (calculations.calculate_xyz)
             data.xyz.resize(n_qp);
-          if (data.calculate_dxyz)
+          if (calculations.calculate_dxyz)
             data.normals.resize(n_qp);
 
-          if (data.calculate_dxyz)
+          if (calculations.calculate_dxyz)
             data.JxW.resize(n_qp);
         }
 
@@ -874,7 +876,7 @@ void FEMap::compute_face_map(int dim,
         const Elem * elem = side->interior_parent();
         libmesh_assert (elem);
         const bool at_first_node = (side->node_id(0) == elem->node_id(0));
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             libmesh_assert_equal_to (parent_dxyzdxi.size(), n_qp);
             if (!at_first_node)
@@ -883,19 +885,19 @@ void FEMap::compute_face_map(int dim,
           }
 
         // Calculate x at the point
-        if (data.calculate_xyz)
+        if (calculations.calculate_xyz)
           libmesh_assert_equal_to (psi_map.size(), 1);
         // In the unlikely event we have multiple quadrature
         // points, they'll be in the same place, with the same
         // parent map derivative
         for (unsigned int p=0; p<n_qp; p++)
           {
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               {
                 data.xyz[p].zero();
                 data.xyz[p].add_scaled          (node_point(side_nodes[0]), psi_map[0][p]);
               }
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               {
                 data.normals[p] = at_first_node ?
                   -parent_dxyzdxi[p].unit() : parent_dxyzdxi[p].unit();
@@ -914,9 +916,9 @@ void FEMap::compute_face_map(int dim,
         // and EDGE2 or EDGE3.
         // Resize the vectors to hold data at the quadrature points
         {
-          if (data.calculate_xyz)
+          if (calculations.calculate_xyz)
             data.xyz.resize(n_qp);
-          if (data.calculate_dxyz)
+          if (calculations.calculate_dxyz)
             {
               data.dxyzdxi_map.resize(n_qp);
               data.tangents.resize(n_qp);
@@ -926,7 +928,7 @@ void FEMap::compute_face_map(int dim,
             }
 
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-          if (data.calculate_d2xyz)
+          if (calculations.calculate_d2xyz)
             {
               data.d2xyzdxi2_map.resize(n_qp);
               data.curvatures.resize(n_qp);
@@ -938,15 +940,15 @@ void FEMap::compute_face_map(int dim,
         // Compute the tangent & normal at the quadrature point
         for (unsigned int p=0; p<n_qp; p++)
           {
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               data.xyz[p].zero();
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               {
                 data.tangents[p].resize(LIBMESH_DIM-1); // 1 Tangent in 2D, 2 in 3D
                 data.dxyzdxi_map[p].zero();
               }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               data.d2xyzdxi2_map[p].zero();
 #endif
           }
@@ -958,19 +960,19 @@ void FEMap::compute_face_map(int dim,
 
             for (unsigned int p=0; p<n_qp; p++) // for each quadrature point...
               {
-                if (data.calculate_xyz)
+                if (calculations.calculate_xyz)
                   data.xyz[p].add_scaled          (side_point, psi_map[i][p]);
-                if (data.calculate_dxyz)
+                if (calculations.calculate_dxyz)
                   data.dxyzdxi_map[p].add_scaled  (side_point, dpsidxi_map[i][p]);
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (data.calculate_d2xyz)
+                if (calculations.calculate_d2xyz)
                   data.d2xyzdxi2_map[p].add_scaled(side_point, d2psidxi2_map[i][p]);
 #endif
               }
           }
 
         // Compute the tangent & normal at the quadrature point
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
 #if LIBMESH_DIM == 3
             libmesh_assert_equal_to (parent_dxyzdxi.size(), n_qp);
@@ -1014,7 +1016,7 @@ void FEMap::compute_face_map(int dim,
                 // 3D case.  Concave-upward curves (smiles) have a positive
                 // curvature.  Concave-downward curves (frowns) have a
                 // negative curvature.  Be sure to take that into account!
-                if (data.calculate_d2xyz)
+                if (calculations.calculate_d2xyz)
                   {
                     const RealType numerator   = data.d2xyzdxi2_map[p] * data.normals[p];
                     const RealType denominator = data.dxyzdxi_map[p].norm_sq();
@@ -1046,9 +1048,9 @@ void FEMap::compute_face_map(int dim,
         // A 3D finite element living in 3D space.
         // Resize the vectors to hold data at the quadrature points
         {
-          if (data.calculate_xyz)
+          if (calculations.calculate_xyz)
             data.xyz.resize(n_qp);
-          if (data.calculate_dxyz)
+          if (calculations.calculate_dxyz)
             {
               data.dxyzdxi_map.resize(n_qp);
               data.dxyzdeta_map.resize(n_qp);
@@ -1057,7 +1059,7 @@ void FEMap::compute_face_map(int dim,
               data.JxW.resize(n_qp);
             }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-          if (data.calculate_d2xyz)
+          if (calculations.calculate_d2xyz)
             {
               data.d2xyzdxi2_map.resize(n_qp);
               data.d2xyzdxideta_map.resize(n_qp);
@@ -1070,16 +1072,16 @@ void FEMap::compute_face_map(int dim,
         // Clear the entities that will be summed
         for (unsigned int p=0; p<n_qp; p++)
           {
-            if (data.calculate_xyz)
+            if (calculations.calculate_xyz)
               data.xyz[p].zero();
-            if (data.calculate_dxyz)
+            if (calculations.calculate_dxyz)
               {
                 data.tangents[p].resize(LIBMESH_DIM-1); // 1 Tangent in 2D, 2 in 3D
                 data.dxyzdxi_map[p].zero();
                 data.dxyzdeta_map[p].zero();
               }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (data.calculate_d2xyz)
+            if (calculations.calculate_d2xyz)
               {
                 data.d2xyzdxi2_map[p].zero();
                 data.d2xyzdxideta_map[p].zero();
@@ -1095,15 +1097,15 @@ void FEMap::compute_face_map(int dim,
 
             for (unsigned int p=0; p<n_qp; p++) // for each quadrature point...
               {
-                if (data.calculate_xyz)
+                if (calculations.calculate_xyz)
                   data.xyz[p].add_scaled         (side_point, psi_map[i][p]);
-                if (data.calculate_dxyz)
+                if (calculations.calculate_dxyz)
                   {
                     data.dxyzdxi_map[p].add_scaled (side_point, dpsidxi_map[i][p]);
                     data.dxyzdeta_map[p].add_scaled(side_point, dpsideta_map[i][p]);
                   }
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (data.calculate_d2xyz)
+                if (calculations.calculate_d2xyz)
                   {
                     data.d2xyzdxi2_map[p].add_scaled   (side_point, d2psidxi2_map[i][p]);
                     data.d2xyzdxideta_map[p].add_scaled(side_point, d2psidxideta_map[i][p]);
@@ -1114,7 +1116,7 @@ void FEMap::compute_face_map(int dim,
           }
 
         // Compute the tangents, normal, and curvature at the quadrature point
-        if (data.calculate_dxyz)
+        if (calculations.calculate_dxyz)
           {
             for (unsigned int p=0; p<n_qp; p++)
               {
@@ -1124,7 +1126,7 @@ void FEMap::compute_face_map(int dim,
                 data.tangents[p][1] = n.cross(data.dxyzdxi_map[p]).unit();
 
 #ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (data.calculate_d2xyz)
+                if (calculations.calculate_d2xyz)
                   {
                     // Compute curvature using the typical nomenclature
                     // of the first and second fundamental forms.

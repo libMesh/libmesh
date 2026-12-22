@@ -37,17 +37,13 @@ class Elem;
 class Node;
 
 /**
- * The mapping data that FEMap computes at the quadrature points, for a
- * scalar type \p RealType that need not be Real, e.g. an automatic
- * differentiation type carrying derivatives with respect to the mapping
- * node positions.  The members mirror the FEMap members of the same
- * names.  The calculate_* flags select what the FEMap::compute_single_point_map()
- * and FEMap::compute_face_map() overloads that take an FEMapData compute.
+ * What the FEMap::compute_single_point_map() and
+ * FEMap::compute_face_map() overloads that take the storage for their
+ * results compute.
  *
- * \brief Finite element mapping data at quadrature points for a generic scalar type.
+ * \brief Selects the finite element mapping data to compute.
  */
-template <typename RealType>
-struct FEMapData
+struct FEMapCalculations
 {
   /**
    * Whether to compute xyz.
@@ -67,7 +63,22 @@ struct FEMapData
    */
   bool calculate_d2xyz = false;
 #endif
+};
 
+
+
+/**
+ * The mapping data that FEMap computes at the quadrature points, for a
+ * scalar type \p RealType that need not be Real, e.g. an automatic
+ * differentiation type carrying derivatives with respect to the mapping
+ * node positions.  The members mirror the FEMap members of the same
+ * names.
+ *
+ * \brief Finite element mapping data at quadrature points for a generic scalar type.
+ */
+template <typename RealType>
+struct FEMapData
+{
   /**
    * The spatial locations of the quadrature points.
    */
@@ -199,9 +210,9 @@ public:
    *
    * \p elem_nodes holds, in the order of the mapping shape functions,
    * either Node pointers or points of the scalar type of \p data.
-   * \p data is an FEMapData, or an FEMap for the Real map; its
-   * calculate_* flags select what is computed, and its vectors must
-   * already hold point \p p.
+   * \p data is an FEMapData, or an FEMap for the Real map; its vectors
+   * must already hold point \p p.  \p calculations selects what is
+   * computed.
    *
    * Defined in fe_map_impl.h.  The library instantiates it for a
    * std::vector of Node pointers and an FEMap or FEMapData<Real>; other
@@ -214,6 +225,7 @@ public:
                                 unsigned int p,
                                 const NodeContainer & elem_nodes,
                                 bool compute_second_derivatives,
+                                const FEMapCalculations & calculations,
                                 MapData & data) const;
 
   /**
@@ -268,8 +280,8 @@ public:
    * elements, \p parent_dxyzdeta, one entry per point.  All points on
    * the side of a 1D element are at its node, so their entries are the
    * same derivative there.  Both vectors are unused, and may be empty,
-   * in the other cases and when the calculate_dxyz flag of \p data is
-   * not set.  RealType, the scalar type of these derivatives, must be
+   * in the other cases and when \p calculations does not request the
+   * map derivatives.  RealType, the scalar type of these derivatives, must be
    * that of \p data.
    *
    * Defined in fe_map_impl.h.  The library instantiates it for Real
@@ -283,6 +295,7 @@ public:
                         const NodeContainer & side_nodes,
                         const std::vector<VectorValue<RealType>> & parent_dxyzdxi,
                         const std::vector<VectorValue<RealType>> & parent_dxyzdeta,
+                        const FEMapCalculations & calculations,
                         MapData & data) const;
 
   /**
@@ -1201,6 +1214,12 @@ protected:
 
 private:
   /**
+   * \returns What this map has been asked to compute, for the templated
+   * compute_single_point_map() and compute_face_map().
+   */
+  FEMapCalculations get_calculations() const;
+
+  /**
    * A helper function used by FEMap::compute_single_point_map() to
    * compute second derivatives of the inverse map in \p data.
    */
@@ -1233,6 +1252,20 @@ private:
    */
   static Threads::spin_mutex _point_inv_err_mutex;
 };
+
+
+
+inline FEMapCalculations
+FEMap::get_calculations() const
+{
+  FEMapCalculations calculations;
+  calculations.calculate_xyz = calculate_xyz;
+  calculations.calculate_dxyz = calculate_dxyz;
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  calculations.calculate_d2xyz = calculate_d2xyz;
+#endif
+  return calculations;
+}
 
 
 

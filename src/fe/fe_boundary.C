@@ -717,7 +717,8 @@ void FEMap::compute_face_map(int dim, const std::vector<Real> & qw,
 
   // This map supplies both the mapping shape functions and the storage
   this->compute_face_map(dim, qw, side, side->get_nodes(),
-                         parent_dxyzdxi, parent_dxyzdeta, *this);
+                         parent_dxyzdxi, parent_dxyzdeta,
+                         this->get_calculations(), *this);
 }
 
 
@@ -725,10 +726,12 @@ void FEMap::compute_face_map(int dim, const std::vector<Real> & qw,
 // Explicit instantiations of the face map for Real
 template LIBMESH_EXPORT void FEMap::compute_face_map<Real, const Node * const *, FEMap>
   (int, const std::vector<Real> &, const Elem *, const Node * const * const &,
-   const std::vector<RealGradient> &, const std::vector<RealGradient> &, FEMap &) const;
+   const std::vector<RealGradient> &, const std::vector<RealGradient> &,
+   const FEMapCalculations &, FEMap &) const;
 template LIBMESH_EXPORT void FEMap::compute_face_map<Real, const Node * const *, FEMapData<Real>>
   (int, const std::vector<Real> &, const Elem *, const Node * const * const &,
-   const std::vector<RealGradient> &, const std::vector<RealGradient> &, FEMapData<Real> &) const;
+   const std::vector<RealGradient> &, const std::vector<RealGradient> &,
+   const FEMapCalculations &, FEMapData<Real> &) const;
 
 
 

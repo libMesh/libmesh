@@ -306,15 +306,16 @@ void FEMapADTest::testElem(const ElemType elem_type,
       // The element map at the quadrature points, which on a side
       // supplies the derivatives of the parent's map
       FEMapData<ADType> elem_map;
-      elem_map.calculate_xyz = !on_side;
-      elem_map.calculate_dxyz = true;
+      FEMapCalculations elem_calculations;
+      elem_calculations.calculate_xyz = !on_side;
+      elem_calculations.calculate_dxyz = true;
       resize(elem_map, n_qp);
       const std::vector<Real> unit_weights(n_qp, 1.);
       for (const auto qp : make_range(n_qp))
         fe_map.compute_single_point_map(dim, on_side ? unit_weights : qrule.get_weights(),
                                         elem.get(), qp, ad_nodes,
                                         /*compute_second_derivatives=*/false,
-                                        elem_map);
+                                        elem_calculations, elem_map);
 
       FEMapData<ADType> side_map;
       if (on_side)
@@ -326,11 +327,12 @@ void FEMapADTest::testElem(const ElemType elem_type,
 
           // The parent's map derivatives at the side points come from
           // the element map
-          side_map.calculate_xyz = true;
-          side_map.calculate_dxyz = true;
+          FEMapCalculations side_calculations;
+          side_calculations.calculate_xyz = true;
+          side_calculations.calculate_dxyz = true;
           fe_map.compute_face_map(dim, qrule.get_weights(), side_elem.get(),
                                   ad_side_nodes, elem_map.dxyzdxi_map,
-                                  elem_map.dxyzdeta_map, side_map);
+                                  elem_map.dxyzdeta_map, side_calculations, side_map);
         }
 
       const FEMapData<ADType> & ad_map = on_side ? side_map : elem_map;
