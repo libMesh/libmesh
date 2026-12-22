@@ -1178,13 +1178,16 @@ private:
     refine_interior_element(mesh);
 
     // The condensed problems are solved exactly, so each outer Krylov solve needs one iteration.
-    // The solver of a condensed problem appends "condensed_" to the system prefix
+    // The solver of a condensed problem appends "condensed_" to the system prefix. The condensed
+    // vector type differs from the system's on one rank, where the system vectors are VECSEQ
     const std::vector<std::pair<const char *, const char *>> options = {
         {"-full_pc_type", "lu"},
         {"-sc_ksp_type", "preonly"},
         {"-sc_condensed_pc_type", "lu"},
+        {"-sc_condensed_vec_type", VECMPI},
         {"-ce_ksp_type", "preonly"},
-        {"-ce_condensed_pc_type", "lu"}};
+        {"-ce_condensed_pc_type", "lu"},
+        {"-ce_condensed_vec_type", VECMPI}};
     for (const auto & [name, value] : options)
       LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
 
@@ -1196,16 +1199,25 @@ private:
     for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
       sys->solve();
 
-    // The condensed matrix and RHS read options with the prefix of their solver
+    // The condensed matrix, solution, and RHS read options with the prefix of their solver
     for (auto * sys : {&sc_sys, &ce_sys})
       {
         auto & sc = cast_ref<StaticCondensation &>(sys->get_system_matrix());
         const std::string condensed_prefix = sys->name() + "_condensed_";
         const KSP ksp = cast_ref<PetscLinearSolver<Number> &>(sc.reduced_system_solver()).ksp();
-        Vec rhs;
+        Vec rhs, sol;
         LibmeshPetscCall2(mesh.comm(), KSPGetRhs(ksp, &rhs));
+        LibmeshPetscCall2(mesh.comm(), KSPGetSolution(ksp, &sol));
         CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)ksp));
         CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)rhs));
+        CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)sol));
+        for (const Vec vec : {rhs, sol})
+          {
+            PetscBool is_mpi;
+            LibmeshPetscCall2(mesh.comm(),
+                              PetscObjectTypeCompare((PetscObject)vec, VECMPI, &is_mpi));
+            CPPUNIT_ASSERT(is_mpi);
+          }
         CPPUNIT_ASSERT_EQUAL(
             condensed_prefix,
             prefix_of((PetscObject)cast_ref<const PetscMatrixBase<Number> &>(sc.get_condensed_mat())
