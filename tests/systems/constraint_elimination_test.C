@@ -595,6 +595,17 @@ prefix_of(PetscObject obj)
   LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetOptionsPrefix(obj, &prefix));
   return std::string(prefix ? prefix : "");
 }
+
+/**
+ * \returns The type of a PETSc object
+ */
+std::string
+type_of(PetscObject obj)
+{
+  const char * type;
+  LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetType(obj, &type));
+  return std::string(type);
+}
 }
 
 class ConstraintEliminationTest : public CppUnit::TestCase
@@ -1178,16 +1189,13 @@ private:
     refine_interior_element(mesh);
 
     // The condensed problems are solved exactly, so each outer Krylov solve needs one iteration.
-    // The solver of a condensed problem appends "condensed_" to the system prefix. The condensed
-    // vector type differs from the system's on one rank, where the system vectors are VECSEQ
+    // The solver of a condensed problem appends "condensed_" to the system prefix
     const std::vector<std::pair<const char *, const char *>> options = {
         {"-full_pc_type", "lu"},
         {"-sc_ksp_type", "preonly"},
         {"-sc_condensed_pc_type", "lu"},
-        {"-sc_condensed_vec_type", VECMPI},
         {"-ce_ksp_type", "preonly"},
-        {"-ce_condensed_pc_type", "lu"},
-        {"-ce_condensed_vec_type", VECMPI}};
+        {"-ce_condensed_pc_type", "lu"}};
     for (const auto & [name, value] : options)
       LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, name, value));
 
@@ -1199,9 +1207,12 @@ private:
     for (auto * sys : {&full_sys, &sc_sys, &ce_sys})
       sys->solve();
 
-    // The condensed matrix, solution, and RHS read options with the prefix of their solver
+    // The condensed matrix, solution, and RHS read options with the prefix of their solver, and
+    // the condensed vectors have the type of the system vectors
     for (auto * sys : {&sc_sys, &ce_sys})
       {
+        const std::string sys_vec_type =
+            type_of((PetscObject)cast_ref<PetscVector<Number> &>(*sys->solution).vec());
         auto & sc = cast_ref<StaticCondensation &>(sys->get_system_matrix());
         const std::string condensed_prefix = sys->name() + "_condensed_";
         const KSP ksp = cast_ref<PetscLinearSolver<Number> &>(sc.reduced_system_solver()).ksp();
@@ -1212,12 +1223,7 @@ private:
         CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)rhs));
         CPPUNIT_ASSERT_EQUAL(condensed_prefix, prefix_of((PetscObject)sol));
         for (const Vec vec : {rhs, sol})
-          {
-            PetscBool is_mpi;
-            LibmeshPetscCall2(mesh.comm(),
-                              PetscObjectTypeCompare((PetscObject)vec, VECMPI, &is_mpi));
-            CPPUNIT_ASSERT(is_mpi);
-          }
+          CPPUNIT_ASSERT_EQUAL(sys_vec_type, type_of((PetscObject)vec));
         CPPUNIT_ASSERT_EQUAL(
             condensed_prefix,
             prefix_of((PetscObject)cast_ref<const PetscMatrixBase<Number> &>(sc.get_condensed_mat())
@@ -1562,13 +1568,13 @@ private:
             DirichletBoundary({3}, {u}, ConstFunction<Number>(2.)));
         sys->nonlinear_solver->residual_and_jacobian_object = &assembly;
         sys->nonlinear_solver->relative_residual_tolerance = TOLERANCE * TOLERANCE;
+        sys->set_options_prefix(sys->name() + "_");
       }
 
     mesh.allow_remote_element_removal(true);
     mesh.delete_remote_elements();
 
     refine_interior_element(mesh);
-        sys->set_options_prefix(sys->name() + "_");
     es.init();
 
     // The condensed problem is solved exactly, so the outer Krylov solve needs one iteration. The
