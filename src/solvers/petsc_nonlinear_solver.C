@@ -37,6 +37,7 @@
 #include "libmesh/petscdmlibmesh.h"
 #include "libmesh/petsc_preconditioner.h"
 #include "libmesh/petsc_null_space.h"
+#include "libmesh/fuzzy_equals.h"
 
 #if defined(LIBMESH_HAVE_PETSC_HYPRE) && PETSC_VERSION_LESS_THAN(3, 23, 0) &&                      \
     !PETSC_VERSION_LESS_THAN(3, 12, 0) && defined(PETSC_HAVE_HYPRE_DEVICE)
@@ -309,14 +310,16 @@ extern "C"
 
           LibmeshPetscCall2(solver->comm(), SNESGetFunction(snes, &nonlinear_residual, NULL, NULL));
 
-          PetscBool vecs_equal;
-          LibmeshPetscCall2(solver->comm(), VecEqual(r, nonlinear_residual, &vecs_equal));
+          PetscVector<Number> r_wrapped(r, solver->comm()),
+                              nonlinear_residual_wrapped(nonlinear_residual, solver->comm());
 
-          libmesh_error_msg_if(!(vecs_equal == PETSC_TRUE),
-                               "You requested to reuse the nonlinear residual vector as the base vector for "
-                               "computing the action of the matrix-free Jacobian, but the vectors are not "
-                               "the same. Your physics must have states; either remove the states "
-                               "from your code or make sure that you set_mf_reuse_base(false)");
+          libmesh_error_msg_if(
+              !relative_fuzzy_equals(cast_ref<NumericVector<Number> &>(r_wrapped),
+                                     cast_ref<NumericVector<Number> &>(nonlinear_residual_wrapped)),
+              "You requested to reuse the nonlinear residual vector as the base vector for "
+              "computing the action of the matrix-free Jacobian, but the vectors are not "
+              "the same. Your physics must have states; either remove the states "
+              "from your code or make sure that you set_mf_reuse_base(false)");
         }
 
         // There are always exactly two function evaluations for the zeroth ksp iteration when doing
