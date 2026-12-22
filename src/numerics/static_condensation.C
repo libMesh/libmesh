@@ -164,7 +164,8 @@ void StaticCondensation::init()
   _reduced_rhs->set_options_prefix(reduced_prefix);
   // Init the RHS vector so we can conveniently get processor row offsets
   _reduced_rhs->init(n, n_local);
-  // A vector on the reduced space, so that prolong_retained() can copy it into the parent space
+  // Create a vector on the reduced space, so that prolong_retained() can copy
+  // it into the parent space
   _reduced_sol = _reduced_dof_map.build_vector();
   _reduced_sol->set_options_prefix(reduced_prefix);
   _reduced_dof_map.init_vector(*_reduced_sol);
