@@ -57,6 +57,7 @@
 #include <complex>
 #include <typeinfo> // std::bad_cast
 #include <type_traits> // std::decay
+#include <utility> // std::declval
 #include <functional> // std::less, etc
 #include <string>
 
@@ -461,8 +462,23 @@ struct casting_compare {
 // The libmesh_terminate() macro prints a message and throws a
 // TerminationException exception
 #if LIBMESH_IN_DEVICE_CODE
+// When a .K file is compiled for the device (.K files are compiled twice: once
+// for the host, and once for the device), host-only inline functions such as
+// Utility::map_find() expand the libmesh_error_msg variant immediately below.
+// (Don't worry, at run-time host-only functions will be executed by the machine
+// code built from the host-compile so you still get the proper error message
+// from host-code in .K files.) msg is stringified as #msg in
+// LIBMESH_DEVICE_ERROR_MSG so we need some way to mark potential variables
+// inside it as used. We can't use libmesh_ignore as msg may be some
+// arbitrary stream-insertion RHS for which libmesh_ignore doesn't make sense
+// (e.g. libmesh_ignore("foo" << x)). std::declval<std::ostream &> gives us the
+// right compile-time mechanism to handle an arbitrary stream insertion. It can
+// only ever be used in unevaluated contexts, which is a reason for sizeof().
+// The other reason to ensure the expression is unevaluated is so that there are
+// no attempts to evaluate the host-only operator<< within actually device code.
 #define libmesh_error_msg(msg)                                          \
   do {                                                                  \
+    static_cast<void>(sizeof(std::declval<std::ostream &>() << msg));   \
     LIBMESH_DEVICE_ERROR_MSG(msg);                                      \
   } while (0)
 #else
