@@ -1568,6 +1568,7 @@ private:
     mesh.delete_remote_elements();
 
     refine_interior_element(mesh);
+        sys->set_options_prefix(sys->name() + "_");
     es.init();
 
     // The condensed problem is solved exactly, so the outer Krylov solve needs one iteration. The
@@ -1580,7 +1581,6 @@ private:
     LibmeshPetscCall2(mesh.comm(), PetscOptionsSetValue(nullptr, "-plain_pc_type", "lu"));
     for (auto * sys : {&plain_sys, &condensed_sys})
       {
-        sys->set_options_prefix(sys->name() + "_");
         sys->solution->zero();
         sys->solution->close();
         sys->update();

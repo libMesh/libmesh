@@ -910,8 +910,10 @@ public:
     EquationSystems es(mesh);
     LinearImplicitSystem & lin = es.add_system<LinearImplicitSystem>("Lin");
     lin.add_variable("u", FIRST);
+    lin.set_options_prefix("lin_");
     NonlinearImplicitSystem & nl = es.add_system<NonlinearImplicitSystem>("Nl");
     nl.add_variable("u", FIRST);
+    nl.set_options_prefix("nl_");
 #ifdef LIBMESH_ENABLE_DEPRECATED
     LinearImplicitSystem & old = es.add_system<LinearImplicitSystem>("Old");
     old.add_variable("u", FIRST);
@@ -922,9 +924,6 @@ public:
     CPPUNIT_ASSERT(old.prefix_with_name());
 #endif
     es.init();
-
-    lin.set_options_prefix("lin_");
-    nl.set_options_prefix("nl_");
 
     // Solve I u = 1 and return the KSP prefix
     auto ksp_prefix = [](LinearImplicitSystem & sys)
@@ -983,8 +982,8 @@ public:
     EquationSystems es(mesh);
     OptimizationSystem & sys = es.add_system<OptimizationSystem>("Opt");
     sys.add_variable("u", FIRST);
-    es.init();
     sys.set_options_prefix("opt_");
+    es.init();
 
     // The TAO is created at its first access, with the system prefix
     auto & solver = cast_ref<TaoOptimizationSolver<Number> &>(*sys.optimization_solver);
@@ -1007,8 +1006,8 @@ public:
     sys.set_eigenproblem_type(HEP);
     es.parameters.set<unsigned int>("eigenpairs") = 1;
     es.parameters.set<unsigned int>("basis vectors") = 3;
-    es.init();
     sys.set_options_prefix("eig_");
+    es.init();
 
     // Solve the eigenproblem of diag(1, 2, ...)
     sys.assemble_before_solve = false;
