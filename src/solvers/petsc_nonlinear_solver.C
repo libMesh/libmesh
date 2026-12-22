@@ -312,8 +312,6 @@ extern "C"
 
           PetscVector<Number> r_wrapped(r, solver->comm()),
                               nonlinear_residual_wrapped(nonlinear_residual, solver->comm());
-          PetscBool vecs_equal;
-          LibmeshPetscCall2(solver->comm(), VecEqual(r, nonlinear_residual, &vecs_equal));
 
           libmesh_error_msg_if(
               !relative_fuzzy_equals(cast_ref<NumericVector<Number> &>(r_wrapped),
