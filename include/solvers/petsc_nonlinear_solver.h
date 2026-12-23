@@ -98,13 +98,16 @@ public:
 
   /**
    * Initialize data structures if not done so already.
-   * May assign a name to the solver in some implementations
+   * Assigns \p name as the options prefix of the underlying SNES
+   * object. A null name assigns the options_prefix() of the
+   * system, and an empty name assigns no prefix.
    */
   virtual void init (const char * name = nullptr) override;
 
   /**
    * \returns The raw PETSc snes context pointer. This method calls init() so in that vein, we have
-   * an optional name prefix argument that if provided will be given to the SNES context
+   * an optional name prefix argument that if provided will be given to the SNES context. See
+   * init().
    */
   SNES snes(const char * name = nullptr);
 

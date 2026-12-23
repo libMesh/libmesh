@@ -36,6 +36,19 @@
 #include <libmesh/boundary_info.h>
 #include <libmesh/petsc_vector.h>
 #include <libmesh/petsc_matrix.h>
+#include <libmesh/nonlinear_implicit_system.h>
+#include <libmesh/nonlinear_solver.h>
+#include <libmesh/petsc_linear_solver.h>
+#include <libmesh/petsc_nonlinear_solver.h>
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+#include <libmesh/optimization_system.h>
+#include <libmesh/tao_optimization_solver.h>
+#endif
+#ifdef LIBMESH_HAVE_SLEPC
+#include <libmesh/eigen_system.h>
+#include <libmesh/enum_eigen_solver_type.h>
+#include <libmesh/slepc_eigen_solver.h>
+#endif
 
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
@@ -43,6 +56,47 @@
 #include <string>
 
 using namespace libMesh;
+
+#ifdef LIBMESH_HAVE_PETSC
+namespace
+{
+std::string petsc_options_prefix(PetscObject obj)
+{
+  const char * prefix;
+  LibmeshPetscCallA(PETSC_COMM_WORLD, PetscObjectGetOptionsPrefix(obj, &prefix));
+  return std::string(prefix ? prefix : "");
+}
+
+// Residual u - 1 with an identity Jacobian. Records the options
+// prefix of the SNES that solves it.
+class RecordSNESPrefix : public NonlinearImplicitSystem::ComputeResidualandJacobian
+{
+public:
+  virtual void residual_and_jacobian (const NumericVector<Number> & X,
+                                      NumericVector<Number> * R,
+                                      SparseMatrix<Number> * J,
+                                      NonlinearImplicitSystem & S) override
+  {
+    snes_prefix = petsc_options_prefix
+      ((PetscObject)cast_ref<PetscNonlinearSolver<Number> &>(*S.nonlinear_solver).snes());
+
+    for (const auto i : make_range(X.first_local_index(), X.last_local_index()))
+      {
+        if (R)
+          R->set(i, X(i) - 1.);
+        if (J)
+          J->set(i, i, 1.);
+      }
+    if (R)
+      R->close();
+    if (J)
+      J->close();
+  }
+
+  std::string snes_prefix;
+};
+}
+#endif
 
 // Sparsity pattern augmentation class used in testDofCouplingWithVarGroups
 class AugmentSparsityOnNodes : public GhostingFunctor
@@ -455,6 +509,13 @@ public:
   CPPUNIT_TEST( testPostInitAddVectorTypeChange );
 #ifdef LIBMESH_HAVE_PETSC
   CPPUNIT_TEST( testPetscOptionsPrefix );
+  CPPUNIT_TEST( testPetscSolverOptionsPrefix );
+#endif
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+  CPPUNIT_TEST( testTaoOptionsPrefix );
+#endif
+#ifdef LIBMESH_HAVE_SLEPC
+  CPPUNIT_TEST( testSlepcEigenOptionsPrefix );
 #endif
 
   CPPUNIT_TEST( testProjectHierarchicEdge3 );
@@ -833,6 +894,135 @@ public:
     es.reinit();
     check();
 #endif
+  }
+
+
+
+  void testPetscSolverOptionsPrefix()
+  {
+    LOG_UNIT_TEST;
+
+    if (default_solver_package() != PETSC_SOLVERS)
+      return;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_line(mesh, 4, 0., 1., EDGE2);
+    EquationSystems es(mesh);
+    LinearImplicitSystem & lin = es.add_system<LinearImplicitSystem>("Lin");
+    lin.add_variable("u", FIRST);
+    lin.set_options_prefix("lin_");
+    NonlinearImplicitSystem & nl = es.add_system<NonlinearImplicitSystem>("Nl");
+    nl.add_variable("u", FIRST);
+    nl.set_options_prefix("nl_");
+#ifdef LIBMESH_ENABLE_DEPRECATED
+    LinearImplicitSystem & old = es.add_system<LinearImplicitSystem>("Old");
+    old.add_variable("u", FIRST);
+    // The name prefix is the options prefix of the solvers, vectors,
+    // and matrices
+    old.prefix_with_name(true);
+    CPPUNIT_ASSERT_EQUAL(std::string("Old_"), old.options_prefix());
+    CPPUNIT_ASSERT(old.prefix_with_name());
+#endif
+    es.init();
+
+    // Solve I u = 1 and return the KSP prefix
+    auto ksp_prefix = [](LinearImplicitSystem & sys)
+    {
+      sys.assemble_before_solve = false;
+      SparseMatrix<Number> & matrix = sys.get_system_matrix();
+      for (const auto i : make_range(matrix.row_start(), matrix.row_stop()))
+        matrix.set(i, i, 1.);
+      matrix.close();
+      sys.rhs->add(1.);
+      sys.rhs->close();
+      sys.solve();
+      return petsc_options_prefix
+        ((PetscObject)cast_ptr<PetscLinearSolver<Number> *>(sys.get_linear_solver())->ksp());
+    };
+
+    CPPUNIT_ASSERT_EQUAL(std::string("lin_"), ksp_prefix(lin));
+
+    // An access to the SNES before the solve creates it with the system prefix
+    CPPUNIT_ASSERT_EQUAL(std::string("nl_"),
+                         petsc_options_prefix((PetscObject)cast_ptr<PetscNonlinearSolver<Number> *>
+                                              (nl.nonlinear_solver.get())->snes()));
+
+    RecordSNESPrefix record;
+    nl.nonlinear_solver->residual_and_jacobian_object = &record;
+    nl.solve();
+    CPPUNIT_ASSERT_EQUAL(std::string("nl_"), record.snes_prefix);
+
+#ifdef LIBMESH_ENABLE_DEPRECATED
+    CPPUNIT_ASSERT_EQUAL(std::string("Old_"), ksp_prefix(old));
+    CPPUNIT_ASSERT_EQUAL(std::string("Old_"),
+                         petsc_options_prefix((PetscObject)cast_ref<PetscVector<Number> &>(*old.solution).vec()));
+
+    // Removing the name prefix keeps any other prefix
+    lin.prefix_with_name(false);
+    CPPUNIT_ASSERT_EQUAL(std::string("lin_"), lin.options_prefix());
+    old.prefix_with_name(false);
+    CPPUNIT_ASSERT_EQUAL(std::string(""), old.options_prefix());
+    CPPUNIT_ASSERT(!old.prefix_with_name());
+#endif
+  }
+#endif
+
+
+
+#if defined(LIBMESH_HAVE_PETSC_TAO) && !defined(LIBMESH_USE_COMPLEX_NUMBERS)
+  void testTaoOptionsPrefix()
+  {
+    LOG_UNIT_TEST;
+
+    if (default_solver_package() != PETSC_SOLVERS)
+      return;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_line(mesh, 4, 0., 1., EDGE2);
+    EquationSystems es(mesh);
+    OptimizationSystem & sys = es.add_system<OptimizationSystem>("Opt");
+    sys.add_variable("u", FIRST);
+    sys.set_options_prefix("opt_");
+    es.init();
+
+    // The TAO is created at its first access, with the system prefix
+    auto & solver = cast_ref<TaoOptimizationSolver<Number> &>(*sys.optimization_solver);
+    CPPUNIT_ASSERT_EQUAL(std::string("opt_"), petsc_options_prefix((PetscObject)solver.tao()));
+  }
+#endif
+
+
+
+#ifdef LIBMESH_HAVE_SLEPC
+  void testSlepcEigenOptionsPrefix()
+  {
+    LOG_UNIT_TEST;
+
+    Mesh mesh(*TestCommWorld);
+    MeshTools::Generation::build_line(mesh, 4, 0., 1., EDGE2);
+    EquationSystems es(mesh);
+    EigenSystem & sys = es.add_system<EigenSystem>("Eig");
+    sys.add_variable("u", FIRST);
+    sys.set_eigenproblem_type(HEP);
+    es.parameters.set<unsigned int>("eigenpairs") = 1;
+    es.parameters.set<unsigned int>("basis vectors") = 3;
+    sys.set_options_prefix("eig_");
+    es.init();
+
+    // Solve the eigenproblem of diag(1, 2, ...)
+    sys.assemble_before_solve = false;
+    SparseMatrix<Number> & matrix_A = sys.get_matrix_A();
+    for (const auto i : make_range(matrix_A.row_start(), matrix_A.row_stop()))
+      matrix_A.set(i, i, i + 1.);
+    matrix_A.close();
+    sys.solve();
+
+    auto & solver = cast_ref<SlepcEigenSolver<Number> &>(sys.get_eigen_solver());
+    CPPUNIT_ASSERT_EQUAL(std::string("eig_"), petsc_options_prefix((PetscObject)solver.eps()));
+
+    // The prefix persists when the solver recreates its EPS
+    solver.clear();
+    CPPUNIT_ASSERT_EQUAL(std::string("eig_"), petsc_options_prefix((PetscObject)solver.eps()));
   }
 #endif
 

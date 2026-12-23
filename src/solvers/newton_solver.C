@@ -256,10 +256,7 @@ void NewtonSolver::init()
 {
   Parent::init();
 
-  if (_system.prefix_with_name())
-    _linear_solver->init((_system.name()+"_").c_str());
-  else
-    _linear_solver->init();
+  _linear_solver->init(_system.options_prefix().c_str());
 
   _linear_solver->init_systems(_system);
 }

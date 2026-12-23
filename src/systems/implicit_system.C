@@ -1237,10 +1237,7 @@ LinearSolver<Number> * ImplicitSystem::get_linear_solver() const
   if (this->has_static_condensation())
     this->setup_static_condensation_preconditioner(*linear_solver);
 
-  if (this->prefix_with_name())
-    linear_solver->init(this->prefix().c_str());
-  else
-    linear_solver->init();
+  linear_solver->init(this->options_prefix().c_str());
 
   linear_solver->init_systems(*this);
 
@@ -1357,6 +1354,7 @@ ImplicitSystem::restrict_to_reduced_space(const NumericVector<Number> & x) const
   const ReducedDofMap * const reduced_space = this->get_dof_map().reduced_space();
   libmesh_assert(reduced_space);
   auto y = reduced_space->build_vector();
+  y->set_options_prefix(this->options_prefix());
   reduced_space->init_vector(*y);
   reduced_space->restrict_vector(x, *y);
   return y;

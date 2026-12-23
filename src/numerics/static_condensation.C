@@ -154,15 +154,26 @@ void StaticCondensation::init()
   const auto n = _reduced_dof_map.n_dofs();
   const auto n_local =
       (_parallel_type == SERIAL) ? _reduced_dof_map.n_dofs() : _reduced_dof_map.n_local_dofs();
+  // The reduced solver, matrix, solution, and RHS read options with one prefix
+  const std::string & sys_prefix = _system.options_prefix();
+  const std::string reduced_prefix =
+      (sys_prefix.empty() ? _system.name() + "_" : sys_prefix) + "condensed_";
   _reduced_solver = LinearSolver<Number>::build(this->comm());
-  _reduced_solver->init((_system.name() + "_condensed_").c_str());
+  _reduced_solver->init(reduced_prefix.c_str());
   _reduced_rhs = NumericVector<Number>::build(this->comm());
+  _reduced_rhs->set_options_prefix(reduced_prefix);
   // Init the RHS vector so we can conveniently get processor row offsets
   _reduced_rhs->init(n, n_local);
+  // Create a vector on the reduced space, so that prolong_retained() can copy
+  // it into the parent space
+  _reduced_sol = _reduced_dof_map.build_vector();
+  _reduced_sol->set_options_prefix(reduced_prefix);
+  _reduced_dof_map.init_vector(*_reduced_sol);
 
   // Initialize the reduced system matrix
   _sp = &_reduced_dof_map.reduced_sparsity();
   _reduced_sys_mat = SparseMatrix<Number>::build(this->comm());
+  _reduced_sys_mat->set_options_prefix(reduced_prefix);
   if (auto * const petsc_mat = dynamic_cast<PetscMatrix<Number> *>(_reduced_sys_mat.get()))
     {
       // Optimization for PETSc. This is critical for problems in which there are SCALAR dofs that
@@ -182,6 +193,7 @@ void StaticCondensation::init()
   // Build the ghosted parent-space solution vector. Note that this is, in general, *not equal* to
   // the system solution, e.g. this may correspond to the solution for the Newton *update*
   _ghosted_parent_sol = NumericVector<Number>::build(this->comm());
+  _ghosted_parent_sol->set_options_prefix(sys_prefix);
   _ghosted_parent_sol->init(_reduced_dof_map.parent().n_dofs(),
                             _reduced_dof_map.parent().n_local_dofs(),
                             _reduced_dof_map.parent().get_send_list(),
@@ -470,16 +482,15 @@ void StaticCondensation::apply(const NumericVector<Number> & parent_rhs,
                                NumericVector<Number> & parent_sol)
 {
   forward_elimination(parent_rhs);
-  // Apparently PETSc will send us the yvec without zeroing it ahead of time. This can be a poor
-  // initial guess for the Krylov solve as well as lead to bewildered users who expect their initial
-  // residual norm to equal the norm of the RHS
-  parent_sol.zero();
-  _reduced_sol = parent_sol.get_subvector(_reduced_dof_map.local_retained_parent_dofs());
+  // Start the Krylov solve from zero. PETSc does not zero the incoming parent_sol, which would be a
+  // poor initial guess and would bewilder users who expect their initial residual norm to equal the
+  // norm of the RHS
+  _reduced_sol->zero();
   _reduced_solver->solve(*_reduced_sys_mat, *_reduced_sol, *_reduced_rhs, 1e-5, 300);
-  // Must restore to the parent-space solution because during backwards substitution we will need
-  // to be able to read ghosted dofs and we don't support ghosting of subvectors
-  parent_sol.restore_subvector(std::move(_reduced_sol),
-                               _reduced_dof_map.local_retained_parent_dofs());
+  // Copy into the parent-space solution because backwards substitution reads ghosted
+  // parent-space dofs. Backwards substitution then writes the condensed dofs, so it sets every
+  // entry of parent_sol
+  _reduced_dof_map.prolong_retained(*_reduced_sol, parent_sol);
   *_ghosted_parent_sol = parent_sol;
   backwards_substitution(parent_rhs, parent_sol);
 }

@@ -1975,33 +1975,48 @@ public:
    */
   void prefer_hash_table_matrix_assembly(bool preference);
 
+#ifdef LIBMESH_ENABLE_DEPRECATED
   /**
    * Instructs this system to prefix solve options with its name for solvers that leverage prefixes
+   *
+   * \deprecated Use set_options_prefix(). A true \p value sets the
+   * options prefix of this system's solvers, vectors, and matrices to
+   * the system name and an underscore. A false \p value removes that
+   * name prefix and keeps any other options prefix.
    */
-  void prefix_with_name(bool value) { _prefix_with_name = value; }
+  void prefix_with_name(bool value);
 
   /**
    * @returns Whether we are name prefixing
+   *
+   * \deprecated Use options_prefix(). Returns whether options_prefix()
+   * is the system name and an underscore.
    */
-  [[nodiscard]] bool prefix_with_name() const { return _prefix_with_name; }
+  [[nodiscard]] bool prefix_with_name() const;
 
   /**
-   * @returns A prefix that may be applied to solver options. Note that this
-   * prefix is only used if \p prefix_with_name()
+   * @returns The system name and an underscore, which prefix_with_name()
+   * applies as the options prefix
+   *
+   * \deprecated Use options_prefix().
    */
-  std::string prefix() const { return this->name() + "_"; }
+  std::string prefix() const;
+#endif // LIBMESH_ENABLE_DEPRECATED
 
   /**
-   * Sets the solver-package options prefix of every vector and matrix
-   * this system owns, including ones added later. Each object reads
-   * options with this prefix the next time it is initialized, so the
-   * prefix persists through reinitialization, e.g. after adaptivity.
+   * Sets the solver-package options prefix of every solver, vector,
+   * and matrix this system owns, including ones added later. Each
+   * object reads options with this prefix the next time it is
+   * initialized, so the prefix persists through reinitialization,
+   * e.g. after adaptivity. The \p --solver-system-names command-line
+   * option sets the system name and an underscore as the initial
+   * prefix.
    */
   void set_options_prefix(std::string options_prefix);
 
   /**
-   * \returns The options prefix of this system's vectors and matrices.
-   * See set_options_prefix().
+   * \returns The options prefix of this system's solvers, vectors,
+   * and matrices. See set_options_prefix().
    */
   const std::string & options_prefix() const { return _options_prefix; }
 
@@ -2478,12 +2493,8 @@ private:
   bool _require_sparsity_pattern;
 
   /**
-   * Whether we are name prefixing solver options
-   */
-  bool _prefix_with_name;
-
-  /**
-   * Solver-package options prefix of this system's vectors and matrices
+   * Solver-package options prefix of this system's solvers, vectors,
+   * and matrices
    */
   std::string _options_prefix;
 

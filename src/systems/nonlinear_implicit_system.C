@@ -211,10 +211,7 @@ void NonlinearImplicitSystem::solve ()
     }
   else
     {
-      if (this->prefix_with_name())
-        nonlinear_solver->init(this->prefix().c_str());
-      else
-        nonlinear_solver->init();
+      nonlinear_solver->init(this->options_prefix().c_str());
 
       // FIXME - this is necessary for petsc_auto_fieldsplit
       // nonlinear_solver->init_names(*this);
