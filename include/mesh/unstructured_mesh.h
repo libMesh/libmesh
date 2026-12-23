@@ -309,6 +309,16 @@ public:
 
 private:
 
+#ifdef LIBMESH_ENABLE_PERIODIC
+  /**
+   * Give disjoint neighbor node keys to the vertices on disjoint
+   * neighbor boundaries that have none. This matches their sides by
+   * position and gives one key to each class of matched vertices.
+   * This is logically collective.
+   */
+  void seed_disjoint_neighbor_node_keys();
+#endif
+
   /**
    * Helper function for stitch_meshes and stitch_surfaces
    * that does the mesh stitching.

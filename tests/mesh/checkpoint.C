@@ -1,6 +1,7 @@
 #include "libmesh/boundary_info.h"
 #include "libmesh/cell_c0polyhedron.h"
 #include "libmesh/checkpoint_io.h"
+#include "libmesh/disjoint_neighbor_boundary.h"
 #include "libmesh/distributed_mesh.h"
 #include "libmesh/face_c0polygon.h"
 #include "libmesh/int_range.h"
@@ -48,6 +49,9 @@ public:
 #ifdef LIBMESH_ENABLE_PERIODIC
   CPPUNIT_TEST( testAsciiDisjointNeighborPairs );
   CPPUNIT_TEST( testBinaryDisjointNeighborPairs );
+  CPPUNIT_TEST( testAsciiDisjointNeighborKeys );
+  CPPUNIT_TEST( testBinaryDisjointNeighborKeys );
+  CPPUNIT_TEST( testDisjointNeighborPairsVersion17 );
 #endif
 #endif
 
@@ -439,11 +443,16 @@ public:
 #ifdef LIBMESH_ENABLE_PERIODIC
   // Test that disjoint neighbor boundary pairs survive a checkpoint
   // round trip, so neighbors across a split interface are restored.
-  void testDisjointNeighborPairsCheckpoint(bool binary)
+  // The neighbors must also survive opening the interface and
+  // gathering the mesh, with node keys set explicitly or from positions.
+  template <typename MeshType = Mesh>
+  void testDisjointNeighborPairsCheckpoint(bool binary, bool node_keys = false,
+                                           const std::string & version = "")
   {
 #ifdef LIBMESH_HAVE_XDR
     const std::string filename =
-      std::string("checkpoint_disjoint_pairs.cp") + (binary ? "r" : "a");
+      std::string(node_keys ? "checkpoint_disjoint_keys.cp" : "checkpoint_disjoint_pairs.cp") +
+      (binary ? "r" : "a");
     const boundary_id_type left_id = 5, right_id = 6;
     const RealVectorValue translation(0.25, 0.);
     processor_id_type n_splits = 1;
@@ -451,7 +460,7 @@ public:
     {
       // Two unit quads whose facing sides share coordinates but not
       // nodes; only the disjoint pair makes them neighbors.
-      Mesh mesh(*TestCommWorld, 2);
+      MeshType mesh(*TestCommWorld, 2);
       mesh.allow_renumbering(false);
 
       for (auto i : make_range(2))
@@ -471,16 +480,31 @@ public:
       BoundaryInfo & boundary_info = mesh.get_boundary_info();
       boundary_info.add_side(mesh.elem_ptr(0), 1, left_id);
       boundary_info.add_side(mesh.elem_ptr(1), 3, right_id);
-      mesh.add_disjoint_neighbor_boundary_pairs(left_id, right_id, translation);
+
+      // Give the facing vertices of the two quads shared keys
+      if (node_keys)
+        {
+          mesh.add_disjoint_neighbor_boundary_pairs(left_id, right_id);
+          for (const auto & [left, right] : {std::make_pair(1, 4), std::make_pair(2, 7)})
+            {
+              mesh.set_disjoint_neighbor_node_key(mesh.node_ref(left), left);
+              mesh.set_disjoint_neighbor_node_key(mesh.node_ref(right), left);
+            }
+        }
+      else
+        mesh.add_disjoint_neighbor_boundary_pairs(left_id, right_id, translation);
+
       mesh.prepare_for_use();
 
       n_splits = mesh.is_serial() ? 1 : mesh.n_processors();
       CheckpointIO checkpoint(mesh, binary);
+      if (!version.empty())
+        checkpoint.version() = version;
       checkpoint.write(filename);
     }
 
     {
-      Mesh mesh(*TestCommWorld);
+      MeshType mesh(*TestCommWorld);
       mesh.allow_renumbering(false);
 
       // A stale pair on the mesh being read into must not survive
@@ -496,9 +520,14 @@ public:
       CPPUNIT_ASSERT_EQUAL(std::size_t(2), db->size());
       CPPUNIT_ASSERT_EQUAL(right_id, libmesh_map_find(*db, left_id)->pairedboundary);
       CPPUNIT_ASSERT_EQUAL(left_id, libmesh_map_find(*db, right_id)->pairedboundary);
-      LIBMESH_ASSERT_FP_EQUAL
-        (0., (libmesh_map_find(*db, left_id)->get_corresponding_pos(Point(0)) -
-              translation).norm(), TOLERANCE*TOLERANCE);
+      // A pair matched only by keys stores no translation
+      const PeriodicBoundaryBase & pb = *libmesh_map_find(*db, left_id);
+      if (node_keys)
+        CPPUNIT_ASSERT(dynamic_cast<const DisjointNeighborBoundary *>(&pb));
+      else
+        LIBMESH_ASSERT_FP_EQUAL
+          (0., (pb.get_corresponding_pos(Point(0)) - translation).norm(),
+           TOLERANCE*TOLERANCE);
 
       if (const Elem * elem = mesh.query_elem_ptr(0))
         {
@@ -510,6 +539,28 @@ public:
           CPPUNIT_ASSERT(elem->neighbor_ptr(3));
           CPPUNIT_ASSERT_EQUAL(dof_id_type(0), elem->neighbor_ptr(3)->id());
         }
+
+      CPPUNIT_ASSERT(mesh.has_disjoint_neighbor_node_keys());
+
+      // Move the right quad. Matching by keys must give the same
+      // neighbors after the move.
+      for (auto & node : mesh.node_ptr_range())
+        if ((*node)(0) > 1.1)
+          (*node)(0) += 0.5;
+
+      // allgather() also calls find_neighbors(), but on the gathered
+      // mesh. This call matches on the distributed mesh, where a
+      // disjoint neighbor may be remote.
+      mesh.find_neighbors();
+
+      // Gather the mesh, as Exodus output of a distributed mesh does (although
+      // just on rank 0)
+      mesh.allgather();
+
+      const Elem & left = mesh.elem_ref(0);
+      const Elem & right = mesh.elem_ref(1);
+      CPPUNIT_ASSERT_EQUAL(&right, left.neighbor_ptr(1));
+      CPPUNIT_ASSERT_EQUAL(&left, right.neighbor_ptr(3));
     }
 
     TestCommWorld->barrier();
@@ -530,6 +581,28 @@ public:
     LOG_UNIT_TEST;
 
     testDisjointNeighborPairsCheckpoint(true);
+  }
+
+  void testAsciiDisjointNeighborKeys()
+  {
+    LOG_UNIT_TEST;
+
+    testDisjointNeighborPairsCheckpoint<DistributedMesh>(/*binary=*/false, /*node_keys=*/true);
+  }
+
+  void testBinaryDisjointNeighborKeys()
+  {
+    LOG_UNIT_TEST;
+
+    testDisjointNeighborPairsCheckpoint<DistributedMesh>(/*binary=*/true, /*node_keys=*/true);
+  }
+
+  // Version 1.7 files store a translation for every pair
+  void testDisjointNeighborPairsVersion17()
+  {
+    LOG_UNIT_TEST;
+
+    testDisjointNeighborPairsCheckpoint(/*binary=*/false, /*node_keys=*/false, "checkpoint-1.7");
   }
 #endif // LIBMESH_ENABLE_PERIODIC
 

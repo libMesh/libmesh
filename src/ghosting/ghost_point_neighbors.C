@@ -54,7 +54,7 @@ void GhostPointNeighbors::operator()
   const bool check_disjoint_bcs = (db && !db->empty());
 
   std::unique_ptr<PointLocatorBase> point_locator;
-  if (check_periodic_bcs || check_disjoint_bcs)
+  if (check_periodic_bcs)
       point_locator = _mesh->sub_point_locator();
 
   // A point neighbor is kept if it is on a boundary of any set.  The
@@ -256,9 +256,7 @@ void GhostPointNeighbors::operator()
               if (!_mesh->get_boundary_info().has_boundary_id(elem, s, id))
                 continue;
 
-              unsigned int neigh_side = invalid_uint;
-              const Elem * neigh =
-                  db->neighbor(id, *point_locator, elem, s, &neigh_side);
+              const Elem * neigh = elem->neighbor_ptr(s);
 
               if (!neigh || neigh == remote_elem)
                 continue;
@@ -289,10 +287,7 @@ void GhostPointNeighbors::mesh_reinit()
     std::any_of(periodic_bc_sets.begin(), periodic_bc_sets.end(),
                 [](const PeriodicBoundaries * pbs) { return !pbs->empty(); });
 
-  auto * db = _mesh->get_disjoint_neighbor_boundary_pairs();
-  const bool check_disjoint_bcs = (db && !db->empty());
-
-  if (!check_periodic_bcs && !check_disjoint_bcs)
+  if (!check_periodic_bcs)
     return;
 #endif
 
