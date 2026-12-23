@@ -77,6 +77,17 @@ When your changes create orphans:
 The test: Every changed line should trace to the user's request or to the design
 that request requires.
 
+Non-deprecated public methods and data should be retained, with
+backwards-compatible API signatures and behavior (except for bug fixes
+where existing behavior conflicted with intended behavior).
+Interfaces which become redundant may be marked deprecated.  Code
+which has been deprecated for at least a year may be removed; this
+should be done in commits and PRs separate from any other changes.
+
+Backwards ABI compatibility is unnecessary.  Backwards compatibility
+of protected methods and data (for user subclasses) is preferred but
+not required.
+
 Each commit addresses one concept or fix, so a reviewer can cherry-pick it on its
 own. Keep the steps of one change, such as an API declaration and
 implementation, in one commit.  Keep separate changes, such as a
@@ -87,6 +98,8 @@ bugfix and a new unit test covering it, in separate commits.
 - Never delete correct preexisting code comments.
 - Prefer self-explanatory code. Add comments for non-obvious behavior,
   correctness constraints, rationale, or required documentation.
+- Identifier names ideally describe entity meanings and behaviors, and
+  must never misdescribe either.
 - Explain every non-obvious numeric value, including tolerances, with a nearby
   comment that records its source or rationale rather than merely restating it.
 - Add Doxygen comments for classes and class members whose purpose is not
