@@ -39,6 +39,8 @@
 #include "libmesh/elem_side_builder.h"
 
 // C++ Includes
+#include <algorithm>
+#include <functional>
 #include <numeric>
 #include <set>
 #include <unordered_set>
@@ -283,6 +285,36 @@ void connect_nodes (const connected_elem_set_type & new_connected_elements,
       if (!connected_nodes.count(&n) &&
           !new_connected_nodes.count(&n))
         newer_connected_nodes.insert(&n);
+}
+
+
+// The dimensions of the elements on any processor, highest first.
+// We compute these rather than use MeshBase::elem_dimensions(), which
+// cache_elem_data() may not have updated for the elements we are
+// about to send, and elements of a dimension missing from it would
+// never be sent.
+std::set<unsigned short, std::greater<unsigned short>>
+elem_dims_highest_first (const MeshBase & mesh)
+{
+  std::set<unsigned short, std::greater<unsigned short>> elem_dims;
+  for (const Elem * elem : mesh.element_ptr_range())
+    elem_dims.insert(elem->dim());
+  mesh.comm().set_union(elem_dims);
+  return elem_dims;
+}
+
+
+// The elements of dimension dim on level level, in id order
+std::vector<Elem *> level_elements_of_dim (MeshBase & mesh,
+                                           const unsigned int level,
+                                           const unsigned short dim)
+{
+  std::vector<Elem *> elems;
+  for (Elem * elem : as_range(mesh.level_elements_begin(level),
+                              mesh.level_elements_end(level)))
+    if (elem->dim() == dim)
+      elems.push_back(elem);
+  return elems;
 }
 
 
@@ -580,6 +612,13 @@ void MeshCommunication::redistribute (DistributedMesh & mesh,
 
       all_elems_to_send[pid].assign(elements_to_send.begin(),
                                     elements_to_send.end());
+
+      // Send higher-dimensional elements first, so that
+      // lower-dimensional elements will see their interior parents
+      // already in place.
+      std::sort(all_elems_to_send[pid].begin(),
+                all_elems_to_send[pid].end(),
+                CompareElemIdsByDimThenLevel());
 
       for (auto & [node, row] : constraint_rows)
         {
@@ -882,7 +921,11 @@ void MeshCommunication::gather_neighboring_elements (DistributedMesh & mesh) con
           // We also ship any nodes connected to these elements.  Note
           // some of these nodes and elements may be replicated from
           // other processors, but that is OK.
-          connected_elem_set_type elements_to_send;
+          //
+          // We send higher-dimensional elements first, so that
+          // lower-dimensional elements will see their interior
+          // parents already in place.
+          std::set<const Elem *, CompareElemIdsByDimThenLevel> elements_to_send;
 
           // Technically we're not doing reconnect_nodes on this, but
           // we might as well use the same data structure since the
@@ -1103,7 +1146,10 @@ void MeshCommunication::send_coarse_ghosts(MeshBase & mesh) const
       if (p == proc_id)
         continue;
 
-      connected_elem_set_type elements_to_send;
+      // Higher-dimensional elements come first, so that
+      // lower-dimensional elements will see their interior parents
+      // already in place.
+      std::set<const Elem *, CompareElemIdsByDimThenLevel> elements_to_send;
       std::set<const Node *> nodes_to_send;
 
       if (const auto it = std::as_const(coarsening_elements_to_ghost).find(p);
@@ -1215,18 +1261,29 @@ void MeshCommunication::broadcast (MeshBase & mesh) const
   // Broadcast elements from coarsest to finest, so that child
   // elements will see their parents already in place.
   //
+  // Broadcast higher-dimensional elements first, so that
+  // lower-dimensional elements will see their interior parents
+  // already in place.  Level order alone is not enough: an interior
+  // parent can be on the same level as its lower-dimensional
+  // element but have a larger id.
+  //
   // When restarting from a checkpoint, we may have elements which are
   // assigned to a processor but which have not yet been sent to that
   // processor, so we need to use a paranoid n_levels() count and not
   // the usual fast algorithm.
   const unsigned int n_levels = MeshTools::paranoid_n_levels(mesh);
 
-  for (unsigned int l=0; l != n_levels; ++l)
-    mesh.comm().broadcast_packed_range(&mesh,
-                                       mesh.level_elements_begin(l),
-                                       mesh.level_elements_end(l),
-                                       &mesh,
-                                       null_output_iterator<Elem>());
+  for (const auto dim : elem_dims_highest_first(mesh))
+    for (const auto l : make_range(n_levels))
+      {
+        const std::vector<Elem *> elems = level_elements_of_dim(mesh, l, dim);
+
+        mesh.comm().broadcast_packed_range(&mesh,
+                                           elems.begin(),
+                                           elems.end(),
+                                           &mesh,
+                                           null_output_iterator<Elem>());
+      }
 
   // Make sure mesh_dimension and elem_dimensions are consistent.
   mesh.cache_elem_data();
@@ -1356,23 +1413,34 @@ void MeshCommunication::gather (const processor_id_type root_id, MeshBase & mesh
 
   // Gather elements from coarsest to finest, so that child
   // elements will see their parents already in place.
+  //
+  // Gather higher-dimensional elements first, so that
+  // lower-dimensional elements will see their interior parents
+  // already in place.  Level order alone is not enough: an interior
+  // parent can be on the same level as its lower-dimensional
+  // element but have a larger id.
   const unsigned int n_levels = MeshTools::n_levels(mesh);
 
-  for (unsigned int l=0; l != n_levels; ++l)
-    (root_id == DofObject::invalid_processor_id) ?
+  for (const auto dim : elem_dims_highest_first(mesh))
+    for (const auto l : make_range(n_levels))
+      {
+        const std::vector<Elem *> elems = level_elements_of_dim(mesh, l, dim);
 
-      mesh.comm().allgather_packed_range (&mesh,
-                                          mesh.level_elements_begin(l),
-                                          mesh.level_elements_end(l),
-                                          null_output_iterator<Elem>(),
-                                          approx_each_buffer_size) :
+        (root_id == DofObject::invalid_processor_id) ?
 
-      mesh.comm().gather_packed_range (root_id,
-                                       &mesh,
-                                       mesh.level_elements_begin(l),
-                                       mesh.level_elements_end(l),
-                                       null_output_iterator<Elem>(),
-                                       approx_each_buffer_size);
+          mesh.comm().allgather_packed_range (&mesh,
+                                              elems.begin(),
+                                              elems.end(),
+                                              null_output_iterator<Elem>(),
+                                              approx_each_buffer_size) :
+
+          mesh.comm().gather_packed_range (root_id,
+                                           &mesh,
+                                           elems.begin(),
+                                           elems.end(),
+                                           null_output_iterator<Elem>(),
+                                           approx_each_buffer_size);
+      }
 
   // If we had a point locator, it's invalid now that there are new
   // elements it can't locate.
