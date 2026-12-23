@@ -2132,26 +2132,22 @@ public:
 #ifdef LIBMESH_ENABLE_PERIODIC
   /**
    * Register a pair of boundaries as disjoint neighbor boundary pairs.
+   * This is logically collective.
+   *
+   * With a \p translation, which maps \p b1 onto \p b2, \p find_neighbors()
+   * gives disjoint neighbor node keys to the vertices on the pair that have
+   * none. The translation mapping must be valid at the time when \p
+   * find_neighbors() first runs, e.g. the translation must not have been
+   * invalidated by something like mesh motion. Without a \p translation, every
+   * vertex on the pair needs a key from \p set_disjoint_neighbor_node_key().
+   * Apart from the potential geometric matching in the first call, \p
+   * find_neighbors() matches sides by the vertex keys. This allows the
+   * topological neighbor link to survive operations like node renumbering and
+   * mesh motion.
    */
   void add_disjoint_neighbor_boundary_pairs(const boundary_id_type b1,
-                                   const boundary_id_type b2,
-                                   const RealVectorValue & translation);
-
-  /**
-   * Register a pair of boundaries as a disjoint neighbor boundary pair
-   * that find_neighbors() matches by node keys. This is logically
-   * collective.
-   *
-   * find_neighbors() matches sides across the pair by their sorted
-   * vertex keys. Every vertex on a disjoint neighbor boundary needs a valid key, which
-   * is set through set_disjoint_neighbor_node_key(). A mesh generator that
-   * duplicates a node along a disjoint interface should give each copy
-   * the same key. The id of the original node is one example choice. Node
-   * renumbering doesn't change the keys, which are stored as stable
-   * extra node integers.
-   */
-  void add_disjoint_neighbor_boundary_pair(const boundary_id_type b1,
-                                           const boundary_id_type b2);
+                                            const boundary_id_type b2,
+                                            const std::optional<RealVectorValue> & translation = std::nullopt);
 
   PeriodicBoundaries * get_disjoint_neighbor_boundary_pairs();
 
@@ -2194,10 +2190,16 @@ public:
   const std::vector<const PeriodicBoundaries *> & periodic_boundary_sets() const;
 
   /**
-   * Set the disjoint neighbor key of \p node to \p key. The mesh must
-   * have had at least one call already to
-   * add_disjoint_neighbor_boundary_pair() in order to allocate the
-   * extra node integer used to store the disjoint key.
+   * Set the disjoint neighbor key of \p node to \p key. A mesh
+   * generator that duplicates a node along a disjoint interface should
+   * give each copy the same key. The id of the original node is one
+   * example choice.
+   *
+   * The mesh must have had at least one call already to
+   * \p add_disjoint_neighbor_boundary_pairs() in order to allocate the
+   * extra node integer used to store the disjoint key. Users of this
+   * API should not have passed a valid (non-null) translation to
+   * \p add_disjoint_neighbor_boundary_pairs()
    */
   void set_disjoint_neighbor_node_key(Node & node, dof_id_type key) const;
 #endif
@@ -2734,14 +2736,6 @@ protected:
    * it can directly broadcast *_integer_names
    */
   friend class MeshCommunication;
-
-  /**
-   * Make the \p GhostPointNeighbors class a friend so that it can
-   * check for disjoint neighbor node keys. We plan to remove this
-   * friend together with the geometric matching of disjoint neighbor
-   * boundary pairs.
-   */
-  friend class GhostPointNeighbors;
 
 
   /**

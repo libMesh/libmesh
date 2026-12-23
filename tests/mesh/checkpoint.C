@@ -1,6 +1,7 @@
 #include "libmesh/boundary_info.h"
 #include "libmesh/cell_c0polyhedron.h"
 #include "libmesh/checkpoint_io.h"
+#include "libmesh/disjoint_neighbor_boundary.h"
 #include "libmesh/distributed_mesh.h"
 #include "libmesh/face_c0polygon.h"
 #include "libmesh/int_range.h"
@@ -481,7 +482,7 @@ public:
       // Give the facing vertices of the two quads shared keys
       if (node_keys)
         {
-          mesh.add_disjoint_neighbor_boundary_pair(left_id, right_id);
+          mesh.add_disjoint_neighbor_boundary_pairs(left_id, right_id);
           for (const auto & [left, right] : {std::make_pair(1, 4), std::make_pair(2, 7)})
             {
               mesh.set_disjoint_neighbor_node_key(mesh.node_ref(left), left);
@@ -515,11 +516,14 @@ public:
       CPPUNIT_ASSERT_EQUAL(std::size_t(2), db->size());
       CPPUNIT_ASSERT_EQUAL(right_id, libmesh_map_find(*db, left_id)->pairedboundary);
       CPPUNIT_ASSERT_EQUAL(left_id, libmesh_map_find(*db, right_id)->pairedboundary);
-      // A pair matched by keys stores a zero translation
-      const RealVectorValue expected_translation = node_keys ? RealVectorValue() : translation;
-      LIBMESH_ASSERT_FP_EQUAL
-        (0., (libmesh_map_find(*db, left_id)->get_corresponding_pos(Point(0)) -
-              expected_translation).norm(), TOLERANCE*TOLERANCE);
+      // A pair matched only by keys stores no translation
+      const PeriodicBoundaryBase & pb = *libmesh_map_find(*db, left_id);
+      if (node_keys)
+        CPPUNIT_ASSERT(dynamic_cast<const DisjointNeighborBoundary *>(&pb));
+      else
+        LIBMESH_ASSERT_FP_EQUAL
+          (0., (pb.get_corresponding_pos(Point(0)) - translation).norm(),
+           TOLERANCE*TOLERANCE);
 
       if (const Elem * elem = mesh.query_elem_ptr(0))
         {
