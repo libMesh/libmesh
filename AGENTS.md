@@ -98,6 +98,8 @@ bugfix and a new unit test covering it, in separate commits.
 - Never delete correct preexisting code comments.
 - Prefer self-explanatory code. Add comments for non-obvious behavior,
   correctness constraints, rationale, or required documentation.
+- Identifier names ideally describe entity meanings and behaviors, and
+  must never misdescribe either.
 - Explain every non-obvious numeric value, including tolerances, with a nearby
   comment that records its source or rationale rather than merely restating it.
 - Add Doxygen comments for classes and class members whose purpose is not
