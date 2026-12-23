@@ -26,6 +26,7 @@
 #include "libmesh/libmesh_common.h"
 #include "libmesh/fe.h"
 #include "libmesh/fe_interface.h"
+#include "libmesh/fe_map_impl.h"
 #include "libmesh/quadrature.h"
 #include "libmesh/elem.h"
 #include "libmesh/libmesh_logging.h"
@@ -671,362 +672,66 @@ void FEMap::compute_face_map(int dim, const std::vector<Real> & qw,
 
   LOG_ONE_ENTITY_SCOPE("compute_face_map()", "FEMap");
 
-  // The number of quadrature points.
-  const unsigned int n_qp = cast_int<unsigned int>(qw.size());
-
-  const FEFamily mapping_family = FEMap::map_fe_type(*side);
-  const Order    mapping_order     (side->default_order());
-  const FEType map_fe_type(mapping_order, mapping_family);
-
-  // Do not use the p_level(), if any, that is inherited by the side.
-  const unsigned int n_mapping_shape_functions =
-    FEInterface::n_shape_functions(map_fe_type, /*extra_order=*/0, side);
-
-  switch (dim)
+  // The derivatives of the interior parent's map, from which the
+  // normals on sides of 1D elements and of 2D elements in 3D space are
+  // computed
+  std::vector<RealGradient> parent_dxyzdxi, parent_dxyzdeta;
+  if (calculate_dxyz && !qw.empty() &&
+      (dim == 1 || (dim == 2 && LIBMESH_DIM == 3)))
     {
-    case 1:
-      {
-        // A 1D finite element, potentially in 2D or 3D space.
-        // This means the boundary is a "0D finite element", a
-        // NODEELEM.
+      const Elem * elem = side->interior_parent();
+      libmesh_assert(elem);
 
-        // Resize the vectors to hold data at the quadrature points
+      if (dim == 1)
         {
-          if (calculate_xyz)
-            this->xyz.resize(n_qp);
-          if (calculate_dxyz)
-            normals.resize(n_qp);
-
-          if (calculate_dxyz)
-            this->JxW.resize(n_qp);
+          // The derivative at the end of the edge that is the side,
+          // where all the points of qw are
+          const Point reference_point =
+            (side->node_id(0) == elem->node_id(0)) ? Point(-1.) : Point(1.);
+          parent_dxyzdxi.assign(qw.size(), FEMap::map_deriv (1, elem, 0, reference_point));
         }
-
-        // If we have no quadrature points, there's nothing else to do
-        if (!n_qp)
-          break;
-
-        // We need to look back at the full edge to figure out the normal
-        // vector
-        const Elem * elem = side->interior_parent();
-        libmesh_assert (elem);
-        if (calculate_dxyz)
-          {
-            if (side->node_id(0) == elem->node_id(0))
-              {
-                const Point reference_point = Point(-1.);
-                Point dx_dxi = FEMap::map_deriv (1, elem, 0, reference_point);
-                normals[0] = -dx_dxi.unit();
-              }
-            else
-              {
-                libmesh_assert_equal_to (side->node_id(0),
-                                         elem->node_id(1));
-                const Point reference_point = Point(1.);
-                Point dx_dxi = FEMap::map_deriv (1, elem, 0, reference_point);
-                normals[0] = dx_dxi.unit();
-              }
-          }
-
-        // Calculate x at the point
-        if (calculate_xyz)
-          libmesh_assert_equal_to (this->psi_map.size(), 1);
-        // In the unlikely event we have multiple quadrature
-        // points, they'll be in the same place
-        for (unsigned int p=0; p<n_qp; p++)
-          {
-            if (calculate_xyz)
-              {
-                this->xyz[p].zero();
-                this->xyz[p].add_scaled          (side->point(0), this->psi_map[0][p]);
-              }
-            if (calculate_dxyz)
-              {
-                normals[p] = normals[0];
-                this->JxW[p] = 1.0*qw[p];
-              }
-          }
-
-        // done computing the map
-        break;
-      }
-
-    case 2:
-      {
-        // A 2D finite element living in either 2D or 3D space.
-        // This means the boundary is a 1D finite element, i.e.
-        // and EDGE2 or EDGE3.
-        // Resize the vectors to hold data at the quadrature points
+      else
         {
-          if (calculate_xyz)
-            this->xyz.resize(n_qp);
-          if (calculate_dxyz)
-            {
-              this->dxyzdxi_map.resize(n_qp);
-              this->tangents.resize(n_qp);
-              this->normals.resize(n_qp);
+          // The face points are summed from psi_map as xyz is, and
+          // psi_map is only computed with xyz, which face reinit
+          // always requests
+          libmesh_assert(calculate_xyz);
 
-              this->JxW.resize(n_qp);
-            }
-
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-          if (calculate_d2xyz)
+          parent_dxyzdxi.resize(qw.size());
+          parent_dxyzdeta.resize(qw.size());
+          for (auto p : index_range(qw))
             {
-              this->d2xyzdxi2_map.resize(n_qp);
-              this->curvatures.resize(n_qp);
+              Point face_point;
+              for (auto i : index_range(this->psi_map))
+                face_point.add_scaled(side->point(i), this->psi_map[i][p]);
+
+              // Inverse map the face point to a reference point on the parent...
+              const Point reference_point = FEMap::inverse_map(2, elem, face_point);
+
+              // Get dxyz/dxi and dxyz/deta from the parent map.
+              parent_dxyzdxi[p]  = FEMap::map_deriv (2, elem, 0, reference_point);
+              parent_dxyzdeta[p] = FEMap::map_deriv (2, elem, 1, reference_point);
             }
-#endif
         }
-
-        // Clear the entities that will be summed
-        // Compute the tangent & normal at the quadrature point
-        for (unsigned int p=0; p<n_qp; p++)
-          {
-            if (calculate_xyz)
-              this->xyz[p].zero();
-            if (calculate_dxyz)
-              {
-                this->tangents[p].resize(LIBMESH_DIM-1); // 1 Tangent in 2D, 2 in 3D
-                this->dxyzdxi_map[p].zero();
-              }
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (calculate_d2xyz)
-              this->d2xyzdxi2_map[p].zero();
-#endif
-          }
-
-        // compute x, dxdxi at the quadrature points
-        for (unsigned int i=0; i<n_mapping_shape_functions; i++) // sum over the nodes
-          {
-            const Point & side_point = side->point(i);
-
-            for (unsigned int p=0; p<n_qp; p++) // for each quadrature point...
-              {
-                if (calculate_xyz)
-                  this->xyz[p].add_scaled          (side_point, this->psi_map[i][p]);
-                if (calculate_dxyz)
-                  this->dxyzdxi_map[p].add_scaled  (side_point, this->dpsidxi_map[i][p]);
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (calculate_d2xyz)
-                  this->d2xyzdxi2_map[p].add_scaled(side_point, this->d2psidxi2_map[i][p]);
-#endif
-              }
-          }
-
-        // Compute the tangent & normal at the quadrature point
-        if (calculate_dxyz)
-          {
-            for (unsigned int p=0; p<n_qp; p++)
-              {
-                // The first tangent comes from just the edge's Jacobian
-                this->tangents[p][0] = this->dxyzdxi_map[p].unit();
-
-#if LIBMESH_DIM == 2
-                // For a 2D element living in 2D, the normal is given directly
-                // from the entries in the edge Jacobian.
-                this->normals[p] = (Point(this->dxyzdxi_map[p](1), -this->dxyzdxi_map[p](0), 0.)).unit();
-
-#elif LIBMESH_DIM == 3
-                // For a 2D element living in 3D, there is a second tangent.
-                // For the second tangent, we need to refer to the full
-                // element's (not just the edge's) Jacobian.
-                const Elem * elem = side->interior_parent();
-                libmesh_assert(elem);
-
-                // Inverse map xyz[p] to a reference point on the parent...
-                Point reference_point = FEMap::inverse_map(2, elem, this->xyz[p]);
-
-                // Get dxyz/dxi and dxyz/deta from the parent map.
-                Point dx_dxi  = FEMap::map_deriv (2, elem, 0, reference_point);
-                Point dx_deta = FEMap::map_deriv (2, elem, 1, reference_point);
-
-                // The second tangent vector is formed by crossing these vectors.
-                tangents[p][1] = dx_dxi.cross(dx_deta).unit();
-
-                // Finally, the normal in this case is given by crossing these
-                // two tangents.
-                normals[p] = tangents[p][0].cross(tangents[p][1]).unit();
-#endif
-
-
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                // The curvature is computed via the familiar Frenet formula:
-                // curvature = [d^2(x) / d (xi)^2] dot [normal]
-                // For a reference, see:
-                // F.S. Merritt, Mathematics Manual, 1962, McGraw-Hill, p. 310
-                //
-                // Note: The sign convention here is different from the
-                // 3D case.  Concave-upward curves (smiles) have a positive
-                // curvature.  Concave-downward curves (frowns) have a
-                // negative curvature.  Be sure to take that into account!
-                if (calculate_d2xyz)
-                  {
-                    const Real numerator   = this->d2xyzdxi2_map[p] * this->normals[p];
-                    const Real denominator = this->dxyzdxi_map[p].norm_sq();
-                    libmesh_assert_not_equal_to (denominator, 0);
-                    curvatures[p] = numerator / denominator;
-                  }
-#endif
-              }
-
-            // compute the jacobian at the quadrature points
-            for (unsigned int p=0; p<n_qp; p++)
-              {
-                const Real the_jac = this->dxyzdxi_map[p].norm();
-
-                libmesh_assert_greater (the_jac, 0.);
-
-                this->JxW[p] = the_jac*qw[p];
-              }
-          }
-
-        // done computing the map
-        break;
-      }
-
-
-
-    case 3:
-      {
-        // A 3D finite element living in 3D space.
-        // Resize the vectors to hold data at the quadrature points
-        {
-          if (calculate_xyz)
-            this->xyz.resize(n_qp);
-          if (calculate_dxyz)
-            {
-              this->dxyzdxi_map.resize(n_qp);
-              this->dxyzdeta_map.resize(n_qp);
-              this->tangents.resize(n_qp);
-              this->normals.resize(n_qp);
-              this->JxW.resize(n_qp);
-            }
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-          if (calculate_d2xyz)
-            {
-              this->d2xyzdxi2_map.resize(n_qp);
-              this->d2xyzdxideta_map.resize(n_qp);
-              this->d2xyzdeta2_map.resize(n_qp);
-              this->curvatures.resize(n_qp);
-            }
-#endif
-        }
-
-        // Clear the entities that will be summed
-        for (unsigned int p=0; p<n_qp; p++)
-          {
-            if (calculate_xyz)
-              this->xyz[p].zero();
-            if (calculate_dxyz)
-              {
-                this->tangents[p].resize(LIBMESH_DIM-1); // 1 Tangent in 2D, 2 in 3D
-                this->dxyzdxi_map[p].zero();
-                this->dxyzdeta_map[p].zero();
-              }
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-            if (calculate_d2xyz)
-              {
-                this->d2xyzdxi2_map[p].zero();
-                this->d2xyzdxideta_map[p].zero();
-                this->d2xyzdeta2_map[p].zero();
-              }
-#endif
-          }
-
-        // compute x, dxdxi at the quadrature points
-        for (unsigned int i=0; i<n_mapping_shape_functions; i++) // sum over the nodes
-          {
-            const Point & side_point = side->point(i);
-
-            for (unsigned int p=0; p<n_qp; p++) // for each quadrature point...
-              {
-                if (calculate_xyz)
-                  this->xyz[p].add_scaled         (side_point, this->psi_map[i][p]);
-                if (calculate_dxyz)
-                  {
-                    this->dxyzdxi_map[p].add_scaled (side_point, this->dpsidxi_map[i][p]);
-                    this->dxyzdeta_map[p].add_scaled(side_point, this->dpsideta_map[i][p]);
-                  }
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (calculate_d2xyz)
-                  {
-                    this->d2xyzdxi2_map[p].add_scaled   (side_point, this->d2psidxi2_map[i][p]);
-                    this->d2xyzdxideta_map[p].add_scaled(side_point, this->d2psidxideta_map[i][p]);
-                    this->d2xyzdeta2_map[p].add_scaled  (side_point, this->d2psideta2_map[i][p]);
-                  }
-#endif
-              }
-          }
-
-        // Compute the tangents, normal, and curvature at the quadrature point
-        if (calculate_dxyz)
-          {
-            for (unsigned int p=0; p<n_qp; p++)
-              {
-                const Point n  = this->dxyzdxi_map[p].cross(this->dxyzdeta_map[p]);
-                this->normals[p]     = n.unit();
-                this->tangents[p][0] = this->dxyzdxi_map[p].unit();
-                this->tangents[p][1] = n.cross(this->dxyzdxi_map[p]).unit();
-
-#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
-                if (calculate_d2xyz)
-                  {
-                    // Compute curvature using the typical nomenclature
-                    // of the first and second fundamental forms.
-                    // For reference, see:
-                    // 1) http://mathworld.wolfram.com/MeanCurvature.html
-                    //    (note -- they are using inward normal)
-                    // 2) F.S. Merritt, Mathematics Manual, 1962, McGraw-Hill
-                    const Real L  = -this->d2xyzdxi2_map[p]    * this->normals[p];
-                    const Real M  = -this->d2xyzdxideta_map[p] * this->normals[p];
-                    const Real N  = -this->d2xyzdeta2_map[p]   * this->normals[p];
-                    const Real E  =  this->dxyzdxi_map[p].norm_sq();
-                    const Real F  =  this->dxyzdxi_map[p]      * this->dxyzdeta_map[p];
-                    const Real G  =  this->dxyzdeta_map[p].norm_sq();
-
-                    const Real numerator   = E*N -2.*F*M + G*L;
-                    const Real denominator = E*G - F*F;
-                    libmesh_assert_not_equal_to (denominator, 0.);
-                    curvatures[p] = 0.5*numerator/denominator;
-                  }
-#endif
-              }
-
-            // compute the jacobian at the quadrature points, see
-            // http://sp81.msi.umn.edu:999/fluent/fidap/help/theory/thtoc.htm
-            for (unsigned int p=0; p<n_qp; p++)
-              {
-                const Real g11 = (dxdxi_map(p)*dxdxi_map(p) +
-                                  dydxi_map(p)*dydxi_map(p) +
-                                  dzdxi_map(p)*dzdxi_map(p));
-
-                const Real g12 = (dxdxi_map(p)*dxdeta_map(p) +
-                                  dydxi_map(p)*dydeta_map(p) +
-                                  dzdxi_map(p)*dzdeta_map(p));
-
-                const Real g21 = g12;
-
-                const Real g22 = (dxdeta_map(p)*dxdeta_map(p) +
-                                  dydeta_map(p)*dydeta_map(p) +
-                                  dzdeta_map(p)*dzdeta_map(p));
-
-
-                const Real the_jac = std::sqrt(g11*g22 - g12*g21);
-
-                libmesh_assert_greater (the_jac, 0.);
-
-                this->JxW[p] = the_jac*qw[p];
-              }
-          }
-
-        // done computing the map
-        break;
-      }
-
-
-    default:
-      libmesh_error_msg("Invalid dimension dim = " << dim);
     }
+
+  // This map supplies both the mapping shape functions and the storage
+  this->compute_face_map(dim, qw, side, side->get_nodes(),
+                         parent_dxyzdxi, parent_dxyzdeta,
+                         this->get_calculations(), *this);
 }
+
+
+
+// Explicit instantiations of the face map for Real
+template LIBMESH_EXPORT void FEMap::compute_face_map<Real, const Node * const *, FEMap>
+  (int, const std::vector<Real> &, const Elem *, const Node * const * const &,
+   const std::vector<RealGradient> &, const std::vector<RealGradient> &,
+   const FEMapCalculations &, FEMap &) const;
+template LIBMESH_EXPORT void FEMap::compute_face_map<Real, const Node * const *, FEMapData<Real>>
+  (int, const std::vector<Real> &, const Elem *, const Node * const * const &,
+   const std::vector<RealGradient> &, const std::vector<RealGradient> &,
+   const FEMapCalculations &, FEMapData<Real> &) const;
 
 
 

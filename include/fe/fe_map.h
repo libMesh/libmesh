@@ -37,6 +37,127 @@ class Elem;
 class Node;
 
 /**
+ * What the FEMap::compute_single_point_map() and
+ * FEMap::compute_face_map() overloads that take the storage for their
+ * results compute.
+ *
+ * \brief Selects the finite element mapping data to compute.
+ */
+struct FEMapCalculations
+{
+  /**
+   * Whether to compute xyz.
+   */
+  bool calculate_xyz = false;
+
+  /**
+   * Whether to compute the map derivatives, jac, JxW, the inverse map,
+   * and on faces the tangents and normals.
+   */
+  bool calculate_dxyz = false;
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  /**
+   * Whether to compute the second derivatives of the map and of the
+   * inverse map, and on faces the curvatures.  Requires calculate_dxyz.
+   */
+  bool calculate_d2xyz = false;
+#endif
+};
+
+
+
+/**
+ * The mapping data that FEMap computes at the quadrature points, for a
+ * scalar type \p RealType that need not be Real, e.g. an automatic
+ * differentiation type carrying derivatives with respect to the mapping
+ * node positions.  The members mirror the FEMap members of the same
+ * names.
+ *
+ * \brief Finite element mapping data at quadrature points for a generic scalar type.
+ */
+template <typename RealType>
+struct FEMapData
+{
+  /**
+   * The spatial locations of the quadrature points.
+   */
+  std::vector<VectorValue<RealType>> xyz;
+
+  /**
+   * The derivatives of the spatial locations with respect to the
+   * reference coordinates.
+   */
+  std::vector<VectorValue<RealType>> dxyzdxi_map;
+  std::vector<VectorValue<RealType>> dxyzdeta_map;
+  std::vector<VectorValue<RealType>> dxyzdzeta_map;
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  /**
+   * The second derivatives of the spatial locations with respect to the
+   * reference coordinates.
+   */
+  std::vector<VectorValue<RealType>> d2xyzdxi2_map;
+  std::vector<VectorValue<RealType>> d2xyzdxideta_map;
+  std::vector<VectorValue<RealType>> d2xyzdeta2_map;
+  std::vector<VectorValue<RealType>> d2xyzdxidzeta_map;
+  std::vector<VectorValue<RealType>> d2xyzdetadzeta_map;
+  std::vector<VectorValue<RealType>> d2xyzdzeta2_map;
+#endif
+
+  /**
+   * The inverse map: the derivatives of the reference coordinates with
+   * respect to the spatial coordinates.
+   */
+  std::vector<RealType> dxidx_map;
+  std::vector<RealType> dxidy_map;
+  std::vector<RealType> dxidz_map;
+  std::vector<RealType> detadx_map;
+  std::vector<RealType> detady_map;
+  std::vector<RealType> detadz_map;
+  std::vector<RealType> dzetadx_map;
+  std::vector<RealType> dzetady_map;
+  std::vector<RealType> dzetadz_map;
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  /**
+   * The second derivatives of the reference coordinates with respect to
+   * the spatial coordinates, ordered xx, xy, xz, yy, yz, zz.
+   */
+  std::vector<std::vector<RealType>> d2xidxyz2_map;
+  std::vector<std::vector<RealType>> d2etadxyz2_map;
+  std::vector<std::vector<RealType>> d2zetadxyz2_map;
+#endif
+
+  /**
+   * The tangent vectors on faces.
+   */
+  std::vector<std::vector<VectorValue<RealType>>> tangents;
+
+  /**
+   * The outward pointing normal vectors on faces.
+   */
+  std::vector<VectorValue<RealType>> normals;
+
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  /**
+   * The curvatures of faces.
+   */
+  std::vector<RealType> curvatures;
+#endif
+
+  /**
+   * The Jacobian of the map.
+   */
+  std::vector<RealType> jac;
+
+  /**
+   * The Jacobian times the quadrature weight.
+   */
+  std::vector<RealType> JxW;
+};
+
+/**
  * Class contained in FE that encapsulates mapping (i.e. from physical
  * space to reference space and vice-versa) quantities and operations.
  *
@@ -79,6 +200,35 @@ public:
                                 bool compute_second_derivatives);
 
   /**
+   * Same as the compute_single_point_map() above, but with the mapping
+   * nodes at the positions \p elem_nodes and with the results stored in
+   * \p data, so that the map can be computed with a scalar type other
+   * than Real, e.g. one carrying derivatives with respect to the node
+   * positions.  The mapping shape functions and jacobian_tolerance are
+   * those of this object, which must have been initialized at the
+   * points of \p qw.
+   *
+   * \p elem_nodes holds, in the order of the mapping shape functions,
+   * either Node pointers or points of the scalar type of \p data.
+   * \p data is an FEMapData, or an FEMap for the Real map; its vectors
+   * must already hold point \p p.  \p calculations selects what is
+   * computed.
+   *
+   * Defined in fe_map_impl.h.  The library instantiates it for a
+   * std::vector of Node pointers and an FEMap or FEMapData<Real>; other
+   * instantiations need fe_map_impl.h.
+   */
+  template <typename NodeContainer, typename MapData>
+  void compute_single_point_map(const unsigned int dim,
+                                const std::vector<Real> & qw,
+                                const Elem * elem,
+                                unsigned int p,
+                                const NodeContainer & elem_nodes,
+                                bool compute_second_derivatives,
+                                const FEMapCalculations & calculations,
+                                MapData & data) const;
+
+  /**
    * Compute the jacobian and some other additional
    * data fields. Takes the integration weights
    * as input, along with a pointer to the element.
@@ -116,6 +266,37 @@ public:
   virtual void compute_face_map(int dim,
                                 const std::vector<Real> & qw,
                                 const Elem * side);
+
+  /**
+   * Same as the compute_face_map() above, but with the mapping nodes of
+   * \p side at the positions \p side_nodes and with the results stored
+   * in \p data, as in the compute_single_point_map() that takes an
+   * FEMapData.  The vectors of \p data are resized here.
+   *
+   * The normals on sides of 1D elements, and of 2D elements in 3D
+   * space, come from the map of the interior parent of \p side, whose
+   * derivatives with respect to the parent's reference coordinates at
+   * the points of \p qw are \p parent_dxyzdxi and, on sides of 2D
+   * elements, \p parent_dxyzdeta, one entry per point.  All points on
+   * the side of a 1D element are at its node, so their entries are the
+   * same derivative there.  Both vectors are unused, and may be empty,
+   * in the other cases and when \p calculations does not request the
+   * map derivatives.  RealType, the scalar type of these derivatives, must be
+   * that of \p data.
+   *
+   * Defined in fe_map_impl.h.  The library instantiates it for Real
+   * derivatives, the Node pointers of Elem::get_nodes() and an FEMap or
+   * FEMapData<Real>; other instantiations need fe_map_impl.h.
+   */
+  template <typename RealType, typename NodeContainer, typename MapData>
+  void compute_face_map(int dim,
+                        const std::vector<Real> & qw,
+                        const Elem * side,
+                        const NodeContainer & side_nodes,
+                        const std::vector<VectorValue<RealType>> & parent_dxyzdxi,
+                        const std::vector<VectorValue<RealType>> & parent_dxyzdeta,
+                        const FEMapCalculations & calculations,
+                        MapData & data) const;
 
   /**
    * Same as before, but for an edge.  Useful for some projections.
@@ -1033,10 +1214,33 @@ protected:
 
 private:
   /**
-   * A helper function used by FEMap::compute_single_point_map() to
-   * compute second derivatives of the inverse map.
+   * \returns What this map has been asked to compute, for the templated
+   * compute_single_point_map() and compute_face_map().
    */
-  void compute_inverse_map_second_derivs(unsigned p);
+  FEMapCalculations get_calculations() const;
+
+  /**
+   * A helper function used by FEMap::compute_single_point_map() to
+   * compute second derivatives of the inverse map in \p data.
+   */
+  template <typename MapData>
+  void compute_inverse_map_second_derivs(unsigned p, MapData & data) const;
+
+  /**
+   * \returns The position of a mapping node given to the templated
+   * compute_single_point_map() or compute_face_map() as a Node pointer.
+   */
+  template <typename NodeType>
+  static const Point & node_point(const NodeType * node)
+  { libmesh_assert(node); return *node; }
+
+  /**
+   * \returns The position of a mapping node given to the templated
+   * compute_single_point_map() or compute_face_map() as a point.
+   */
+  template <typename T>
+  static const TypeVector<T> & node_point(const TypeVector<T> & point)
+  { return point; }
 
   /**
    * Work vector for compute_affine_map()
@@ -1048,6 +1252,20 @@ private:
    */
   static Threads::spin_mutex _point_inv_err_mutex;
 };
+
+
+
+inline FEMapCalculations
+FEMap::get_calculations() const
+{
+  FEMapCalculations calculations;
+  calculations.calculate_xyz = calculate_xyz;
+  calculations.calculate_dxyz = calculate_dxyz;
+#ifdef LIBMESH_ENABLE_SECOND_DERIVATIVES
+  calculations.calculate_d2xyz = calculate_d2xyz;
+#endif
+  return calculations;
+}
 
 
 
