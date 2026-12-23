@@ -478,17 +478,6 @@ private:
    */
   void set_next_ids();
 
-#ifdef LIBMESH_ENABLE_UNIQUE_ID
-  /**
-   * Derives _next_unique_id and _next_unpartitioned_unique_id from
-   * \p parallel_max_unique_id, the largest unique id currently in use (or
-   * any other value guaranteed to be at least that large, such as a
-   * trusted next_unique_id()), using the same processor-interleaved id
-   * ranges as set_next_ids().
-   */
-  void set_next_unique_ids(unique_id_type parallel_max_unique_id);
-#endif
-
   /**
    * Typedefs for the container implementation.
    */
