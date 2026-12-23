@@ -8,6 +8,7 @@ EXTRA_DIST = rebuild_makefile.sh
 BUILT_SOURCES = \
         constraint_elimination_dof_map.h \
         dirichlet_boundaries.h \
+        disjoint_neighbor_boundary.h \
         dof_map.h \
         dof_map_base.h \
         dof_object.h \
@@ -643,6 +644,9 @@ constraint_elimination_dof_map.h: $(top_srcdir)/include/base/constraint_eliminat
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 dirichlet_boundaries.h: $(top_srcdir)/include/base/dirichlet_boundaries.h
+	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
+
+disjoint_neighbor_boundary.h: $(top_srcdir)/include/base/disjoint_neighbor_boundary.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 dof_map.h: $(top_srcdir)/include/base/dof_map.h
