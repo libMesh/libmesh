@@ -51,6 +51,7 @@ public:
   CPPUNIT_TEST( testBinaryDisjointNeighborPairs );
   CPPUNIT_TEST( testAsciiDisjointNeighborKeys );
   CPPUNIT_TEST( testBinaryDisjointNeighborKeys );
+  CPPUNIT_TEST( testDisjointNeighborPairsVersion17 );
 #endif
 #endif
 
@@ -442,10 +443,11 @@ public:
 #ifdef LIBMESH_ENABLE_PERIODIC
   // Test that disjoint neighbor boundary pairs survive a checkpoint
   // round trip, so neighbors across a split interface are restored.
-  // With node_keys, the neighbors must also survive opening the
-  // interface and gathering the mesh.
+  // The neighbors must also survive opening the interface and
+  // gathering the mesh, with node keys set explicitly or from positions.
   template <typename MeshType = Mesh>
-  void testDisjointNeighborPairsCheckpoint(bool binary, bool node_keys = false)
+  void testDisjointNeighborPairsCheckpoint(bool binary, bool node_keys = false,
+                                           const std::string & version = "")
   {
 #ifdef LIBMESH_HAVE_XDR
     const std::string filename =
@@ -496,6 +498,8 @@ public:
 
       n_splits = mesh.is_serial() ? 1 : mesh.n_processors();
       CheckpointIO checkpoint(mesh, binary);
+      if (!version.empty())
+        checkpoint.version() = version;
       checkpoint.write(filename);
     }
 
@@ -536,25 +540,27 @@ public:
           CPPUNIT_ASSERT_EQUAL(dof_id_type(0), elem->neighbor_ptr(3)->id());
         }
 
-      if (node_keys)
-        {
-          CPPUNIT_ASSERT(mesh.has_disjoint_neighbor_node_keys());
+      CPPUNIT_ASSERT(mesh.has_disjoint_neighbor_node_keys());
 
-          // Move the right quad. Then find the neighbors and gather
-          // the mesh, as Exodus output of a distributed mesh does.
-          // Matching by keys must give the same neighbors.
-          for (auto & node : mesh.node_ptr_range())
-            if ((*node)(0) > 1.1)
-              (*node)(0) += 0.5;
+      // Move the right quad. Matching by keys must give the same
+      // neighbors after the move.
+      for (auto & node : mesh.node_ptr_range())
+        if ((*node)(0) > 1.1)
+          (*node)(0) += 0.5;
 
-          mesh.find_neighbors();
-          mesh.allgather();
+      // allgather() also calls find_neighbors(), but on the gathered
+      // mesh. This call matches on the distributed mesh, where a
+      // disjoint neighbor may be remote.
+      mesh.find_neighbors();
 
-          const Elem & left = mesh.elem_ref(0);
-          const Elem & right = mesh.elem_ref(1);
-          CPPUNIT_ASSERT_EQUAL(&right, left.neighbor_ptr(1));
-          CPPUNIT_ASSERT_EQUAL(&left, right.neighbor_ptr(3));
-        }
+      // Gather the mesh, as Exodus output of a distributed mesh does (although
+      // just on rank 0)
+      mesh.allgather();
+
+      const Elem & left = mesh.elem_ref(0);
+      const Elem & right = mesh.elem_ref(1);
+      CPPUNIT_ASSERT_EQUAL(&right, left.neighbor_ptr(1));
+      CPPUNIT_ASSERT_EQUAL(&left, right.neighbor_ptr(3));
     }
 
     TestCommWorld->barrier();
@@ -589,6 +595,14 @@ public:
     LOG_UNIT_TEST;
 
     testDisjointNeighborPairsCheckpoint<DistributedMesh>(/*binary=*/true, /*node_keys=*/true);
+  }
+
+  // Version 1.7 files store a translation for every pair
+  void testDisjointNeighborPairsVersion17()
+  {
+    LOG_UNIT_TEST;
+
+    testDisjointNeighborPairsCheckpoint(/*binary=*/false, /*node_keys=*/false, "checkpoint-1.7");
   }
 #endif // LIBMESH_ENABLE_PERIODIC
 
