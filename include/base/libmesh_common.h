@@ -711,7 +711,7 @@ inline Tnew libmesh_cast_ptr (Told * oldvar)
 // Use these casts when you're certain that a cast will succeed in
 // correct code but you want to be able to double-check.
 template <typename Tnew, typename Told>
-inline Tnew cast_int (Told oldvar)
+LIBMESH_DEVICE_INLINE Tnew cast_int (Told oldvar)
 {
   libmesh_assert_equal_to
     (oldvar, static_cast<Told>(static_cast<Tnew>(oldvar)));
