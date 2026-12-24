@@ -60,6 +60,7 @@ public:
    * Empty constructor. Gives the tensor 0 in \p LIBMESH_DIM
    * dimensions.
    */
+  LIBMESH_DEVICE_INLINE
   TypeTensor  ();
 
 protected:
@@ -69,6 +70,7 @@ protected:
    * arguments are to be overridden it requires that the "xz = 0."
    * etc. arguments also be given explicitly.
    */
+  LIBMESH_DEVICE_INLINE
   explicit TypeTensor  (const T & xx,
                         const T & xy=0,
                         const T & xz=0,
@@ -84,6 +86,7 @@ protected:
    * Constructor-from-Scalar.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   explicit TypeTensor  (const Scalar & xx,
                         const Scalar & xy=0,
                         const Scalar & xz=0,
@@ -132,6 +135,7 @@ public:
    * Copy-constructor.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeTensor(const TypeTensor<T2> & p);
 
   /**
@@ -162,11 +166,13 @@ public:
   /**
    * \returns A const reference to the (i,j) entry of the tensor.
    */
+  LIBMESH_DEVICE_INLINE
   const T & operator () (const unsigned int i, const unsigned int j) const;
 
   /**
    * \returns A writable reference to the (i,j) entry of the tensor.
    */
+  LIBMESH_DEVICE_INLINE
   T & operator () (const unsigned int i, const unsigned int j);
 
   /**
@@ -184,6 +190,7 @@ public:
   /**
    * \returns A copy of one row of the tensor as a TypeVector.
    */
+  LIBMESH_DEVICE_INLINE
   TypeVector<T> row(const unsigned int r) const;
 
   /**
@@ -198,6 +205,7 @@ public:
    * \returns A copy of the result, this tensor is unchanged.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeTensor<typename CompareTypes<T, T2>::supertype>
   operator + (const TypeTensor<T2> &) const;
 
@@ -207,12 +215,14 @@ public:
    * \returns A reference to *this.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   const TypeTensor<T> & operator += (const TypeTensor<T2> &);
 
   /**
    * Add to this tensor without creating a temporary.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   void add (const TypeTensor<T2> &);
 
   /**
@@ -228,6 +238,7 @@ public:
    * \returns A copy of the result, this tensor is unchanged.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeTensor<typename CompareTypes<T, T2>::supertype>
   operator - (const TypeTensor<T2> &) const;
 
@@ -237,12 +248,14 @@ public:
    * \returns A reference to *this.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   const TypeTensor<T> & operator -= (const TypeTensor<T2> &);
 
   /**
    * Subtract from this tensor without creating a temporary.
    */
   template<typename T2>
+  LIBMESH_DEVICE_INLINE
   void subtract (const TypeTensor<T2> &);
 
   /**
@@ -256,6 +269,7 @@ public:
   /**
    * \returns The negative of this tensor in a separate copy.
    */
+  LIBMESH_DEVICE_INLINE
   TypeTensor<T> operator - () const;
 
   /**
@@ -264,6 +278,7 @@ public:
    * \returns A copy of the result, this tensor is unchanged.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   auto
   operator * (const Scalar & scalar) const -> typename std::enable_if<
     ScalarTraits<Scalar>::value,
@@ -291,6 +306,7 @@ public:
    * \returns A copy of the result, this tensor is unchanged.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   typename std::enable_if<
     ScalarTraits<Scalar>::value,
     TypeTensor<typename CompareTypes<T, Scalar>::supertype>>::type
@@ -301,6 +317,7 @@ public:
    *
    * \returns A reference to *this.
    */
+  LIBMESH_DEVICE_INLINE
   const TypeTensor<T> & operator /= (const T &);
 
   /**
@@ -310,6 +327,7 @@ public:
    * \returns A copy of the result, this tensor is unchanged.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeTensor<typename CompareTypes<T, T2>::supertype>
   operator * (const TypeTensor<T2> &) const;
 
@@ -319,6 +337,7 @@ public:
    * \returns A reference to *this
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   const TypeTensor<T> & operator *= (const TypeTensor<T2> &);
 
   /**
@@ -342,6 +361,7 @@ public:
    * \returns A copy of the result vector, this tensor is unchanged.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeVector<typename CompareTypes<T,T2>::supertype>
   operator * (const TypeVector<T2> &) const;
 
@@ -359,11 +379,13 @@ public:
   /**
    * \returns The transpose of this tensor (with complex numbers not conjugated).
    */
+  LIBMESH_DEVICE_INLINE
   TypeTensor<T> transpose() const;
 
   /**
    * \returns The inverse of this tensor as an independent object.
    */
+  LIBMESH_DEVICE_INLINE
   TypeTensor<T> inverse() const;
 
   /**
@@ -379,12 +401,14 @@ public:
    * \returns The Frobenius norm of the tensor, i.e. the square-root of
    * the sum of the elements squared.
    */
+  LIBMESH_DEVICE_INLINE
   auto norm() const;
 
   /**
    * \returns The Frobenius norm of the tensor squared, i.e. sum of the
    * element magnitudes squared.
    */
+  LIBMESH_DEVICE_INLINE
   auto norm_sq() const;
 
   /**
@@ -399,11 +423,13 @@ public:
    * Because these are 3x3 tensors at most, we don't do an LU
    * decomposition like DenseMatrix does.
    */
+  LIBMESH_DEVICE_INLINE
   T det() const;
 
   /**
    * \returns The trace of the tensor.
    */
+  LIBMESH_DEVICE_INLINE
   T tr() const;
 
   /**
