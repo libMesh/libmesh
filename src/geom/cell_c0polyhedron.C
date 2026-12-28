@@ -972,7 +972,9 @@ void C0Polyhedron::add_tet(int n1,
   const Real six_vol = triple_product(v12, v13, v14);
   // We need to error on this in optimized modes to fall back onto the
   // tetrahedralization with a mid node
-  libmesh_error_msg_if(six_vol <= 0, "Creating flat tet");
+  const Real h2 = std::max({v12.norm_sq(), v13.norm_sq(), v14.norm_sq(),
+                           (v13 - v12).norm_sq(), (v14 - v12).norm_sq(), (v14 - v13).norm_sq()});
+  libmesh_error_msg_if(six_vol <= TOLERANCE * TOLERANCE * h2 * std::sqrt(h2), "Creating flat tet");
 
   this->_triangulation.push_back({n1, n2, n3, n4});
 }
