@@ -295,8 +295,8 @@ Real FE<3,BERNSTEIN>::shape(const Elem * elem,
               if (!elem->positive_face_orientation(1))
                 {
                   // Case 7
-                  xi_mapped   = -xi;
-                  zeta_mapped = zeta;
+                  xi_mapped   = -zeta;
+                  zeta_mapped = xi;
                 }
               else
                 {
@@ -562,7 +562,7 @@ Real FE<3,BERNSTEIN>::shape(const Elem * elem,
                 {
                   // Case 8
                   xi_mapped  = xi;
-                  eta_mapped = eta;
+                  eta_mapped = -eta;
                 }
             }
         }
