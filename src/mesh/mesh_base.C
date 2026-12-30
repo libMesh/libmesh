@@ -51,6 +51,7 @@
 #include <sstream>   // for std::ostringstream
 #include <unordered_map>
 
+#include "libmesh/disjoint_neighbor_boundary.h"
 #include "libmesh/periodic_boundaries.h"
 #include "libmesh/periodic_boundary.h"
 
@@ -2617,12 +2618,17 @@ void MeshBase::detect_interior_parents()
 
 
 #ifdef LIBMESH_ENABLE_PERIODIC
+namespace
+{
+const std::string disjoint_neighbor_node_key_name = "disjoint_neighbor_node_key";
+}
+
   /**
    * Register a pair of boundaries as disjoint neighbor boundary pairs.
    */
   void MeshBase::add_disjoint_neighbor_boundary_pairs(const boundary_id_type b1,
-                                             const boundary_id_type b2,
-                                             const RealVectorValue & translation)
+                                                      const boundary_id_type b2,
+                                                      const std::optional<RealVectorValue> & translation)
     {
       // Lazily allocate the container the first time it’s needed
       if (!_disjoint_neighbor_boundary_pairs)
@@ -2631,17 +2637,20 @@ void MeshBase::detect_interior_parents()
       PeriodicBoundaries & db = *_disjoint_neighbor_boundary_pairs;
 
       // Create forward and inverse boundary mappings
-      PeriodicBoundary forward(translation);
-      PeriodicBoundary inverse(translation * -1.0);
+      std::unique_ptr<PeriodicBoundaryBase> forward;
+      if (translation)
+        forward = std::make_unique<PeriodicBoundary>(*translation);
+      else
+        forward = std::make_unique<DisjointNeighborBoundary>();
 
-      forward.myboundary       = b1;
-      forward.pairedboundary   = b2;
-      inverse.myboundary       = b2;
-      inverse.pairedboundary   = b1;
+      forward->myboundary       = b1;
+      forward->pairedboundary   = b2;
 
       // Add both directions into the container
-      db.emplace(b1, forward.clone());
-      db.emplace(b2, inverse.clone());
+      db.emplace(b2, forward->clone(PeriodicBoundaryBase::INVERSE));
+      db.emplace(b1, std::move(forward));
+
+      this->add_node_integer(disjoint_neighbor_node_key_name);
     }
 
   PeriodicBoundaries * MeshBase::get_disjoint_neighbor_boundary_pairs()
@@ -2682,6 +2691,21 @@ void MeshBase::detect_interior_parents()
       erase_if_match(b1, b2, pairs);
       erase_if_match(b2, b1, pairs);
     }
+
+bool MeshBase::has_disjoint_neighbor_node_keys() const
+{
+  return this->has_node_integer(disjoint_neighbor_node_key_name);
+}
+
+dof_id_type MeshBase::disjoint_neighbor_node_key(const Node & node) const
+{
+  return node.get_extra_integer(this->get_node_integer_index(disjoint_neighbor_node_key_name));
+}
+
+void MeshBase::set_disjoint_neighbor_node_key(Node & node, const dof_id_type key) const
+{
+  node.set_extra_integer(this->get_node_integer_index(disjoint_neighbor_node_key_name), key);
+}
 
 
 

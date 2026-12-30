@@ -28,6 +28,7 @@
 #include "libmesh/face_polygon.h"
 #include "libmesh/mesh_tools.h" // For n_levels
 #include "libmesh/parallel.h"
+#include "libmesh/parallel_ghost_sync.h"
 #include "libmesh/remote_elem.h"
 #include "libmesh/namebased_io.h"
 #include "libmesh/partitioner.h"
@@ -36,6 +37,8 @@
 #include "libmesh/enum_to_string.h"
 #include "libmesh/mesh_serializer.h"
 #include "libmesh/utility.h"
+
+#include "timpi/parallel_sync.h"
 
 #ifdef LIBMESH_HAVE_NANOFLANN
 #include "libmesh/nanoflann.hpp"
@@ -47,10 +50,13 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <optional>
+#include <tuple>
 #include <sstream>
 #include <unordered_map>
 
 // for disjoint neighbors
+#include "libmesh/disjoint_neighbor_boundary.h"
 #include "libmesh/periodic_boundaries.h"
 #include "libmesh/periodic_boundary.h"
 
@@ -678,6 +684,20 @@ void UnstructuredMesh::copy_nodes_and_elements(const MeshBase & other_mesh,
   // find_neighbors specifically.
   libmesh_assert(!skip_preparation || skip_find_neighbors);
 
+#ifdef LIBMESH_ENABLE_PERIODIC
+  // Shift the disjoint neighbor node keys of other_mesh past the keys
+  // on this mesh, so that keys from the two meshes stay distinct.
+  dof_id_type node_key_offset = 0;
+  if (this->has_disjoint_neighbor_node_keys())
+    {
+      for (const Node * node : this->node_ptr_range())
+        if (const dof_id_type key = this->disjoint_neighbor_node_key(*node);
+            key != DofObject::invalid_id)
+          node_key_offset = std::max(node_key_offset, key + 1);
+      this->comm().max(node_key_offset);
+    }
+#endif
+
   std::pair<std::vector<unsigned int>, std::vector<unsigned int>>
     extra_int_maps = this->merge_extra_integer_names(other_mesh);
 
@@ -724,6 +744,13 @@ void UnstructuredMesh::copy_nodes_and_elements(const MeshBase & other_mesh,
         for (unsigned int i = 0; i != n_old_node_ints; ++i)
           newn->set_extra_integer(extra_int_maps.second[i],
                                   oldn->get_extra_integer(i));
+
+#ifdef LIBMESH_ENABLE_PERIODIC
+        if (node_key_offset)
+          if (const dof_id_type key = this->disjoint_neighbor_node_key(*newn);
+              key != DofObject::invalid_id)
+            this->set_disjoint_neighbor_node_key(*newn, key + node_key_offset);
+#endif
 
 #ifdef LIBMESH_ENABLE_UNIQUE_ID
         newn->set_unique_id(oldn->unique_id() + unique_id_offset);
@@ -1020,6 +1047,186 @@ bool sides_are_the_same_elem(const Elem & a, const Elem & b)
 
 
 
+#ifdef LIBMESH_ENABLE_PERIODIC
+void UnstructuredMesh::seed_disjoint_neighbor_node_keys()
+{
+  const PeriodicBoundaries & db = *this->get_disjoint_neighbor_boundary_pairs();
+
+  // Collect the sides on disjoint neighbor boundaries that have an
+  // unkeyed vertex. Seeded keys start at key_offset, past every key
+  // that is already set, so they can't collide with those keys.
+  std::vector<std::tuple<const Elem *, unsigned int, boundary_id_type>> unkeyed_sides;
+  dof_id_type key_offset = 0;
+  for (const auto & [elem, side_bcid] : this->get_boundary_info().get_sideset_map())
+    {
+      const auto [side, bcid] = side_bcid;
+      if (elem->is_remote() || !db.boundary(bcid))
+        continue;
+
+      bool unkeyed = false;
+      for (const auto n : elem->nodes_on_side(side))
+        if (elem->is_vertex(n))
+          {
+            const dof_id_type key = this->disjoint_neighbor_node_key(elem->node_ref(n));
+            if (key == DofObject::invalid_id)
+              unkeyed = true;
+            else
+              key_offset = std::max(key_offset, key + 1);
+          }
+      // A pair without a translation has no position match. Its
+      // unkeyed vertices are an error when the keys are matched.
+      if (unkeyed && !dynamic_cast<const DisjointNeighborBoundary *>(db.boundary(bcid)))
+        unkeyed_sides.emplace_back(elem, side, bcid);
+    }
+
+  bool need_keys = !unkeyed_sides.empty();
+  this->comm().max(need_keys);
+  if (!need_keys)
+    return;
+
+  this->comm().max(key_offset);
+  libmesh_error_msg_if(key_offset >= DofObject::invalid_id - this->max_node_id(),
+                       "Disjoint neighbor node keys overflow dof_id_type");
+
+  // Give each unkeyed vertex a provisional key of its own, and match
+  // it by position to a vertex on the disjoint neighbor side.
+  std::unique_ptr<PointLocatorBase> point_locator = this->sub_point_locator();
+  std::vector<std::pair<Node *, Node *>> matched_vertices;
+  for (const auto & [elem, side, bcid] : unkeyed_sides)
+    {
+      for (const auto n : elem->nodes_on_side(side))
+        if (elem->is_vertex(n))
+          {
+            Node & node = this->node_ref(elem->node_id(n));
+            if (this->disjoint_neighbor_node_key(node) == DofObject::invalid_id)
+              this->set_disjoint_neighbor_node_key(node, key_offset + node.id());
+          }
+
+      unsigned int neigh_side = invalid_uint;
+      const Elem * neigh = db.neighbor(bcid, *point_locator, elem, side, &neigh_side);
+
+      // A ghost element may have a remote disjoint neighbor. Or we may be
+      // an element that has both the boundary and the periodic boundary
+      // on its sides
+      if (neigh == remote_elem || neigh == elem)
+        continue;
+
+      // FEGenericBase matches periodic nodes with the same relative
+      // tolerance.
+      const Real tol = TOLERANCE * elem->hmin();
+      const PeriodicBoundaryBase & pb = *db.boundary(bcid);
+      for (const auto n : elem->nodes_on_side(side))
+        if (elem->is_vertex(n))
+          {
+            const Point p = pb.get_corresponding_pos(elem->point(n));
+            const Node * match = nullptr;
+            for (const auto nn : neigh->nodes_on_side(neigh_side))
+              if (neigh->is_vertex(nn) && p.absolute_fuzzy_equals(neigh->point(nn), tol))
+                {
+                  match = neigh->node_ptr(nn);
+                  break;
+                }
+            libmesh_error_msg_if(!match,
+                                 "Node " << elem->node_id(n) << " on side " << side
+                                 << " of element " << elem->id()
+                                 << " on disjoint neighbor boundary " << bcid
+                                 << " matches no vertex of element " << neigh->id());
+            matched_vertices.emplace_back(this->node_ptr(elem->node_id(n)),
+                                          this->node_ptr(match->id()));
+          }
+    }
+
+  // Give each class of matched vertices its smallest key. Keys below
+  // key_offset are fixed. Iterate to a fixed point across processors.
+  auto lower_key = [this, key_offset](Node & node, const dof_id_type key)
+    {
+      const dof_id_type old_key = this->disjoint_neighbor_node_key(node);
+      if (old_key < key_offset || old_key <= key)
+        return false;
+      this->set_disjoint_neighbor_node_key(node, key);
+      return true;
+    };
+
+  // Copies the owner's key to each ghost node
+  struct SyncKeys
+  {
+    typedef dof_id_type datum;
+
+    void gather_data (const std::vector<dof_id_type> & ids,
+                      std::vector<datum> & keys) const
+    {
+      keys.resize(ids.size());
+      for (auto i : index_range(ids))
+        keys[i] = mesh.disjoint_neighbor_node_key(mesh.node_ref(ids[i]));
+    }
+
+    void act_on_data (const std::vector<dof_id_type> & ids,
+                      const std::vector<datum> & keys)
+    {
+      for (auto i : index_range(ids))
+        changed |= lower(mesh.node_ref(ids[i]), keys[i]);
+    }
+
+    UnstructuredMesh & mesh;
+    decltype(lower_key) & lower;
+    bool & changed;
+  };
+
+  bool changed;
+  do
+    {
+      changed = false;
+      bool changed_locally;
+      do
+        {
+          changed_locally = false;
+          for (const auto & [a, b] : matched_vertices)
+            {
+              const dof_id_type key = std::min(this->disjoint_neighbor_node_key(*a),
+                                               this->disjoint_neighbor_node_key(*b));
+              changed_locally |= lower_key(*a, key);
+              changed_locally |= lower_key(*b, key);
+            }
+          changed |= changed_locally;
+        }
+      while (changed_locally);
+
+      // Each processor has every element of a serial mesh
+      if (this->is_serial())
+        break;
+
+      // Send the seeded keys of ghost nodes to their owners, which
+      // keep the smallest key. Then copy the owner keys to the ghosts.
+      std::map<processor_id_type, std::vector<std::pair<dof_id_type, dof_id_type>>>
+        keys_to_owners;
+      for (const Node * node : this->node_ptr_range())
+        if (const dof_id_type key = this->disjoint_neighbor_node_key(*node);
+            node->processor_id() != this->processor_id() &&
+            key != DofObject::invalid_id && key >= key_offset)
+          keys_to_owners[node->processor_id()].emplace_back(node->id(), key);
+
+      Parallel::push_parallel_vector_data
+        (this->comm(), keys_to_owners,
+         [this, &lower_key, &changed]
+         (processor_id_type,
+          const std::vector<std::pair<dof_id_type, dof_id_type>> & keys)
+         {
+           for (const auto & [id, key] : keys)
+             changed |= lower_key(this->node_ref(id), key);
+         });
+
+      SyncKeys sync_keys {*this, lower_key, changed};
+      Parallel::sync_dofobject_data_by_id
+        (this->comm(), this->nodes_begin(), this->nodes_end(), sync_keys);
+
+      this->comm().max(changed);
+    }
+  while (changed);
+}
+#endif // LIBMESH_ENABLE_PERIODIC
+
+
+
 void UnstructuredMesh::find_neighbors (const bool reset_remote_elements,
                                        const bool reset_current_list,
                                        const bool assert_valid,
@@ -1159,36 +1366,90 @@ void UnstructuredMesh::find_neighbors (const bool reset_remote_elements,
 
   if (db)
     {
-      // Obtain a point locator
-      std::unique_ptr<PointLocatorBase> point_locator = this->sub_point_locator();
+      this->seed_disjoint_neighbor_node_keys();
 
-      for (const auto & element : this->element_ptr_range())
+      // Match sides across disjoint neighbor boundary pairs by their
+      // sorted vertex keys. The keys are independent of the node
+      // coordinates, so this gives the same neighbors on a deformed mesh.
+      typedef std::tuple<Elem *, unsigned int, boundary_id_type> side_type;
+      std::map<std::vector<dof_id_type>, std::vector<side_type>> key_to_sides;
+
+      // Collect the sides on disjoint neighbor boundaries by their keys
+      for (const auto & [elem, side_bcid] : this->get_boundary_info().get_sideset_map())
         {
-          for (auto ms : element->side_index_range())
-            {
-              // Skip if this side already has a valid neighbor (including remote neighbors)
-              if (element->neighbor_ptr(ms) != nullptr &&
-                  element->neighbor_ptr(ms) != remote_elem)
-                continue;
+          const auto [side, bcid] = side_bcid;
+          if (elem->is_remote() || !db->boundary(bcid))
+            continue;
 
-              for (const auto & [id, boundary_ptr] : *db)
-                {
-                  if (!this->get_boundary_info().has_boundary_id(element, ms, id))
-                    continue;
+          // Refinement creates nodes without keys
+          if (elem->has_children())
+            libmesh_not_implemented_msg("Disjoint neighbor node keys don't support refined meshes");
 
-                  unsigned int neigh_side;
-                  const Elem * neigh =
-                    db->neighbor(id, *point_locator, element, ms, &neigh_side);
-
-                  if (neigh && neigh != remote_elem && neigh != element)
-                    {
-                      auto neigh_changeable = this->elem_ptr(neigh->id());
-                      element->set_neighbor(ms, neigh_changeable);
-                      neigh_changeable->set_neighbor(neigh_side, element);
-                    }
-                }
-            }
+          std::vector<dof_id_type> key;
+          for (const auto n : elem->nodes_on_side(side))
+            if (elem->is_vertex(n))
+              {
+                const dof_id_type node_key =
+                  this->disjoint_neighbor_node_key(elem->node_ref(n));
+                libmesh_error_msg_if(node_key == DofObject::invalid_id,
+                                     "Node " << elem->node_id(n) << " on side " << side
+                                     << " of element " << elem->id()
+                                     << " on disjoint neighbor boundary " << bcid
+                                     << " has no disjoint neighbor node key");
+                key.push_back(node_key);
+              }
+          std::sort(key.begin(), key.end());
+          // Distinct vertices of one side must have distinct keys
+          libmesh_assert(std::adjacent_find(key.begin(), key.end()) == key.end());
+          key_to_sides[std::move(key)].emplace_back(this->elem_ptr(elem->id()), side, bcid);
         }
+
+      for (const auto & [_, sides] : key_to_sides)
+        for (const auto & [elem, side, bcid] : sides)
+          {
+            const boundary_id_type paired_bcid = db->boundary(bcid)->pairedboundary;
+            Elem * neigh = nullptr;
+            for (const auto & [candidate_elem, candidate_side, candidate_bcid] : sides)
+              if (candidate_elem != elem && candidate_bcid == paired_bcid)
+                {
+                  libmesh_error_msg_if(neigh,
+                                       "Side " << side << " of element " << elem->id()
+                                       << " on disjoint neighbor boundary " << bcid
+                                       << " matches elements " << neigh->id() << " and "
+                                       << candidate_elem->id() << " on boundary " << paired_bcid);
+                  neigh = candidate_elem;
+                }
+
+            // A local element must have its disjoint neighbor at least
+            // ghosted. A ghost element may have a remote one.
+            libmesh_error_msg_if(!neigh && (this->is_serial() ||
+                                            elem->processor_id() == this->processor_id()),
+                                 "Disjoint neighbor not found for side " << side
+                                 << " of element " << elem->id()
+                                 << " on disjoint neighbor boundary " << bcid);
+
+            // Sides that share all their vertices are conforming
+            // neighbors. A disjoint neighbor boundary pair must separate
+            // distinct copies of the interface nodes.
+            if (neigh)
+              {
+                bool conforming = true;
+                for (const auto n : elem->nodes_on_side(side))
+                  if (elem->is_vertex(n) &&
+                      neigh->get_node_index(elem->node_ptr(n)) == invalid_uint)
+                    {
+                      conforming = false;
+                      break;
+                    }
+                libmesh_error_msg_if(conforming,
+                                     "Side " << side << " of element " << elem->id()
+                                     << " on disjoint neighbor boundary " << bcid
+                                     << " shares its nodes with element " << neigh->id()
+                                     << " on boundary " << paired_bcid);
+              }
+
+            elem->set_neighbor(side, neigh ? neigh : const_cast<RemoteElem *>(remote_elem));
+          }
     }
 #endif // LIBMESH_ENABLE_PERIODIC
 
@@ -2499,7 +2760,10 @@ UnstructuredMesh::stitching_helper (const MeshBase * other_mesh,
                                         << " already exist on this mesh but are not paired.");
                   }
 
-                this->add_disjoint_neighbor_boundary_pairs(a, b, pb.get_corresponding_pos(Point(0.0,0.0,0.0)));
+                std::optional<RealVectorValue> translation;
+                if (!dynamic_cast<const DisjointNeighborBoundary *>(&pb))
+                  translation = pb.get_corresponding_pos(Point(0.0,0.0,0.0));
+                this->add_disjoint_neighbor_boundary_pairs(a, b, translation);
               }
           }
 #endif // LIBMESH_ENABLE_PERIODIC

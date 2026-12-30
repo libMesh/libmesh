@@ -19,6 +19,7 @@
 #include "libmesh/checkpoint_io.h"
 #include "libmesh/boundary_info.h"
 #include "libmesh/cell_c0polyhedron.h"
+#include "libmesh/disjoint_neighbor_boundary.h"
 #include "libmesh/distributed_mesh.h"
 #include "libmesh/elem.h"
 #include "libmesh/enum_to_string.h"
@@ -44,6 +45,7 @@
 #include <algorithm>
 #include <iostream>
 #include <iomanip>
+#include <optional>
 #include <cstdio>
 #include <vector>
 #include <string>
@@ -199,7 +201,7 @@ CheckpointIO::CheckpointIO (MeshBase & mesh, const bool binary_in) :
   ParallelObject      (mesh),
   _binary             (binary_in),
   _parallel           (false),
-  _version            ("checkpoint-1.7"),
+  _version            ("checkpoint-1.8"),
   _my_processor_ids   (1, processor_id()),
   _my_n_processors    (mesh.is_replicated() ? 1 : n_processors())
 {
@@ -211,7 +213,7 @@ CheckpointIO::CheckpointIO (const MeshBase & mesh, const bool binary_in) :
   ParallelObject      (mesh),
   _binary             (binary_in),
   _parallel           (false),
-  _version            ("checkpoint-1.7"),
+  _version            ("checkpoint-1.8"),
   _my_processor_ids   (1, processor_id()),
   _my_n_processors    (mesh.is_replicated() ? 1 : n_processors())
 {
@@ -318,7 +320,8 @@ bool CheckpointIO::version_at_least_1_5() const
   return
     (this->version().find("1.5") != std::string::npos) ||
     (this->version().find("1.6") != std::string::npos) ||
-    (this->version().find("1.7") != std::string::npos);
+    (this->version().find("1.7") != std::string::npos) ||
+    (this->version().find("1.8") != std::string::npos);
 }
 
 
@@ -326,13 +329,22 @@ bool CheckpointIO::version_at_least_1_6() const
 {
   return
     (this->version().find("1.6") != std::string::npos) ||
-    (this->version().find("1.7") != std::string::npos);
+    (this->version().find("1.7") != std::string::npos) ||
+    (this->version().find("1.8") != std::string::npos);
 }
 
 
 bool CheckpointIO::version_at_least_1_7() const
 {
-  return (this->version().find("1.7") != std::string::npos);
+  return
+    (this->version().find("1.7") != std::string::npos) ||
+    (this->version().find("1.8") != std::string::npos);
+}
+
+
+bool CheckpointIO::version_at_least_1_8() const
+{
+  return (this->version().find("1.8") != std::string::npos);
 }
 
 
@@ -894,6 +906,7 @@ void CheckpointIO::write_bc_names (Xdr & io, const BoundaryInfo & info, bool is_
 void CheckpointIO::write_disjoint_neighbor_boundary_pairs (Xdr & io) const
 {
   std::vector<largest_id_type> pair_ids;
+  std::vector<largest_id_type> has_translation;
   std::vector<Real> translations;
 
 #ifdef LIBMESH_ENABLE_PERIODIC
@@ -908,18 +921,28 @@ void CheckpointIO::write_disjoint_neighbor_boundary_pairs (Xdr & io) const
           continue;
 
         // MeshBase only registers translations, which we can recover
-        // as the image of the origin.
-        libmesh_error_msg_if(!dynamic_cast<const PeriodicBoundary *>(pb.get()) ||
+        // as the image of the origin, and pairs without a mapping.
+        const bool translated = dynamic_cast<const PeriodicBoundary *>(pb.get());
+        libmesh_error_msg_if((!translated &&
+                              !dynamic_cast<const DisjointNeighborBoundary *>(pb.get())) ||
                              pb->has_transformation_matrix(),
-                             "CheckpointIO can only write translational disjoint neighbor "
-                             "boundary pairs");
+                             "CheckpointIO can only write translational or unmapped "
+                             "disjoint neighbor boundary pairs");
+
+        libmesh_error_msg_if(!translated && !this->version_at_least_1_8(),
+                             "Checkpoint format 1.8 or newer is required to write "
+                             "disjoint neighbor boundary pairs without a translation");
 
         pair_ids.push_back(id);
         pair_ids.push_back(pb->pairedboundary);
+        has_translation.push_back(translated);
 
-        const Point translation = pb->get_corresponding_pos(Point(0));
-        for (auto d : make_range(LIBMESH_DIM))
-          translations.push_back(translation(d));
+        if (translated)
+          {
+            const Point translation = pb->get_corresponding_pos(Point(0));
+            for (auto d : make_range(LIBMESH_DIM))
+              translations.push_back(translation(d));
+          }
       }
 #endif
 
@@ -928,11 +951,14 @@ void CheckpointIO::write_disjoint_neighbor_boundary_pairs (Xdr & io) const
   if (n_pairs)
     {
       io.data(pair_ids);
+      if (this->version_at_least_1_8())
+        io.data(has_translation);
       // data_stream, unlike the generic vector path, handles extended
       // precision Real
-      io.data_stream(translations.data(),
-                     cast_int<unsigned int>(translations.size()),
-                     LIBMESH_DIM);
+      if (!translations.empty())
+        io.data_stream(translations.data(),
+                       cast_int<unsigned int>(translations.size()),
+                       LIBMESH_DIM);
     }
 }
 
@@ -1037,6 +1063,7 @@ file_id_type CheckpointIO::read_header (const std::string & name)
   std::string input_version;
   std::vector<std::string> node_integer_names, elem_integer_names;
   std::vector<file_id_type> disjoint_pair_ids;
+  std::vector<file_id_type> disjoint_has_translation;
   std::vector<Real> disjoint_translations;
 
   // We'll write a header file from processor 0 and broadcast.
@@ -1081,11 +1108,13 @@ file_id_type CheckpointIO::read_header (const std::string & name)
 
       std::swap(input_version, this->version());
       const bool read_disjoint_pairs = this->version_at_least_1_7();
+      const bool read_has_translation = this->version_at_least_1_8();
       std::swap(input_version, this->version());
 
       if (read_disjoint_pairs)
         this->read_disjoint_neighbor_boundary_pairs<file_id_type>
-          (io, disjoint_pair_ids, disjoint_translations);
+          (io, read_has_translation, disjoint_pair_ids,
+           disjoint_has_translation, disjoint_translations);
     }
 
   // broadcast data from processor 0, set values everywhere
@@ -1120,6 +1149,7 @@ file_id_type CheckpointIO::read_header (const std::string & name)
     mesh.add_elem_integer(int_name);
 
   this->comm().broadcast(disjoint_pair_ids);
+  this->comm().broadcast(disjoint_has_translation);
   this->comm().broadcast(disjoint_translations);
 
 #ifdef LIBMESH_ENABLE_PERIODIC
@@ -1129,11 +1159,16 @@ file_id_type CheckpointIO::read_header (const std::string & name)
     if (PeriodicBoundaries * db = mesh.get_disjoint_neighbor_boundary_pairs())
       db->clear();
 
+  std::size_t next_translation = 0;
   for (auto i : make_range(disjoint_pair_ids.size() / 2))
     {
-      RealVectorValue translation;
-      for (auto d : make_range(LIBMESH_DIM))
-        translation(d) = disjoint_translations[LIBMESH_DIM * i + d];
+      std::optional<RealVectorValue> translation;
+      if (disjoint_has_translation[i])
+        {
+          translation.emplace();
+          for (auto d : make_range(LIBMESH_DIM))
+            (*translation)(d) = disjoint_translations[next_translation++];
+        }
       mesh.add_disjoint_neighbor_boundary_pairs
         (cast_int<boundary_id_type>(disjoint_pair_ids[2 * i]),
          cast_int<boundary_id_type>(disjoint_pair_ids[2 * i + 1]),
@@ -1748,7 +1783,9 @@ void CheckpointIO::read_bc_names(Xdr & io, BoundaryInfo & info, bool is_sideset)
 template <typename file_id_type>
 void CheckpointIO::read_disjoint_neighbor_boundary_pairs
   (Xdr & io,
+   bool read_has_translation,
    std::vector<file_id_type> & pair_ids,
+   std::vector<file_id_type> & has_translation,
    std::vector<Real> & translations)
 {
   file_id_type n_pairs = 0;
@@ -1760,10 +1797,24 @@ void CheckpointIO::read_disjoint_neighbor_boundary_pairs
                            "Expected " << 2 * n_pairs << " disjoint neighbor boundary ids, found "
                            << pair_ids.size());
 
-      translations.resize(LIBMESH_DIM * n_pairs);
-      io.data_stream(translations.data(),
-                     cast_int<unsigned int>(translations.size()),
-                     LIBMESH_DIM);
+      if (read_has_translation)
+        {
+          io.data(has_translation);
+          libmesh_error_msg_if(has_translation.size() != n_pairs,
+                               "Expected " << n_pairs << " disjoint neighbor translation flags, found "
+                               << has_translation.size());
+        }
+      else
+        has_translation.assign(n_pairs, 1);
+
+      const std::size_t n_translations =
+        std::count_if(has_translation.begin(), has_translation.end(),
+                      [](const file_id_type flag) { return flag != 0; });
+      translations.resize(LIBMESH_DIM * n_translations);
+      if (!translations.empty())
+        io.data_stream(translations.data(),
+                       cast_int<unsigned int>(translations.size()),
+                       LIBMESH_DIM);
     }
 }
 

@@ -1,4 +1,5 @@
 #include <libmesh/dirichlet_boundaries.h>
+#include <libmesh/distributed_mesh.h>
 #include <libmesh/dof_map.h>
 #include <libmesh/elem.h>
 #include <libmesh/equation_systems.h>
@@ -8,6 +9,7 @@
 #include <libmesh/mesh.h>
 #include <libmesh/mesh_generation.h>
 #include <libmesh/numeric_vector.h>
+#include <libmesh/replicated_mesh.h>
 #include <libmesh/quadrature_gauss.h>
 #include <libmesh/sparse_matrix.h>
 #include <libmesh/wrapped_function.h>
@@ -205,11 +207,16 @@ public:
   CPPUNIT_TEST(testTempJumpLocalRefineFail);
 #endif
   CPPUNIT_TEST( testCloneEquality );
+  CPPUNIT_TEST( testNodeKeysAfterOpening );
+  CPPUNIT_TEST( testNodeKeysAfterMerge );
+  CPPUNIT_TEST( testSeededNodeKeysAtJunction );
   CPPUNIT_TEST( testStitchingDiscontinuousBoundaries );
   CPPUNIT_TEST( testPreserveDisjointNeighborPairsAfterStitch );
   CPPUNIT_TEST( testStitchCrossMesh );
 #ifdef LIBMESH_ENABLE_EXCEPTIONS
   CPPUNIT_TEST( testDisjointNeighborConflictError );
+  CPPUNIT_TEST( testConformingDisjointSidesError );
+  CPPUNIT_TEST( testMissingNodeKeyError );
 #endif // LIBMESH_ENABLE_EXCEPTIONS
 #endif
 
@@ -304,6 +311,193 @@ private:
 
     std::unique_ptr<MeshBase> mesh_clone = mesh.clone();
     CPPUNIT_ASSERT(*mesh_clone == mesh);
+  }
+
+  void testNodeKeysAfterOpening()
+  {
+    LOG_UNIT_TEST;
+
+    // Set the node keys explicitly, or let find_neighbors() set them
+    // from the initial positions.
+    for (const bool add_node_keys : {true, false})
+      {
+        Mesh mesh(*TestCommWorld, 2);
+        build_two_disjoint_elems(mesh, /*add_pair=*/true, /*translate_vec=*/Point(0.0, 0.0, 0.0),
+                                 add_node_keys, /*allow_renumbering=*/true);
+
+        // Renumbering can change the ids, so find the elements by their
+        // interface boundaries. Coordinates can't tell the two copies of an
+        // interface node apart, so move every node of the right element to
+        // open the interface. A coordinate match would then fail.
+        const BoundaryInfo & boundary = mesh.get_boundary_info();
+        const Elem * left = nullptr;
+        const Elem * right = nullptr;
+        for (const auto & elem : mesh.element_ptr_range())
+          {
+            if (boundary.has_boundary_id(elem, 1, interface_left_id))
+              left = elem;
+            if (boundary.has_boundary_id(elem, 3, interface_right_id))
+              {
+                right = elem;
+                for (auto & node : elem->node_ref_range())
+                  node(0) += 0.25;
+              }
+          }
+
+        mesh.find_neighbors();
+
+        if (left && right)
+          {
+            CPPUNIT_ASSERT_EQUAL(right, left->neighbor_ptr(1));
+            CPPUNIT_ASSERT_EQUAL(left, right->neighbor_ptr(3));
+          }
+
+        std::unique_ptr<MeshBase> mesh_clone = mesh.clone();
+        CPPUNIT_ASSERT(*mesh_clone == mesh);
+        CPPUNIT_ASSERT(mesh_clone->has_disjoint_neighbor_node_keys());
+      }
+  }
+
+  void testNodeKeysAfterMerge()
+  {
+    LOG_UNIT_TEST;
+
+    // Merge two copies of the same mesh without stitching any nodes. The
+    // node keys of the copies must stay distinct, so each element keeps
+    // the neighbor from its own copy.
+    Mesh mesh(*TestCommWorld, 2);
+    build_two_disjoint_elems(mesh, /*add_pair=*/true, /*translate_vec=*/Point(0.0, 0.0, 0.0),
+                             /*add_node_keys=*/true);
+    Mesh other_mesh(*TestCommWorld, 2);
+    build_two_disjoint_elems(other_mesh, /*add_pair=*/true, /*translate_vec=*/Point(0.0, 0.0, 0.0),
+                             /*add_node_keys=*/true);
+
+    // stitch_meshes() copies the neighbor links of each mesh, so find the
+    // neighbors of the merged mesh again to match by the merged keys.
+    const dof_id_type elem_delta = mesh.max_elem_id();
+    mesh.stitch_meshes(other_mesh, BoundaryInfo::invalid_id, BoundaryInfo::invalid_id,
+                       TOLERANCE, /*clear_stitched_boundary_ids=*/false, /*verbose=*/false);
+    mesh.find_neighbors();
+
+    for (const dof_id_type offset : {dof_id_type(0), elem_delta})
+      if (const Elem * left = mesh.query_elem_ptr(offset))
+        if (const Elem * right = mesh.query_elem_ptr(offset + 1))
+          {
+            CPPUNIT_ASSERT_EQUAL(right, left->neighbor_ptr(1));
+            CPPUNIT_ASSERT_EQUAL(left, right->neighbor_ptr(3));
+          }
+  }
+
+  void testSeededNodeKeysAtJunction()
+  {
+    LOG_UNIT_TEST;
+
+    // A 2x2 grid of quads that share no nodes. Element e = 2*i + j sits
+    // at row i and column j, and its nodes are 4*e through 4*e + 3,
+    // counterclockwise from its bottom left corner. The gaps below
+    // only separate the copies of a node, which share their positions:
+    //
+    //   11---10   15---14
+    //    | e2 |    | e3 |      row 1
+    //    8----9   12---13
+    //
+    //    3----2    7----6
+    //    | e0 |    | e1 |      row 0
+    //    0----1    4----5
+    //
+    //    col 0     col 1
+    //
+    // Four copies of the center node, 2, 7, 9, and 12, meet at a
+    // junction. Each other interface node has two copies.
+    DistributedMesh mesh(*TestCommWorld, 2);
+    mesh.allow_renumbering(false);
+
+    // Pair the right sides of column 0 with the left sides of column
+    // 1, and the top sides of row 0 with the bottom sides of row 1.
+    const boundary_id_type col0_right = 11, col1_left = 12, row0_top = 13, row1_bottom = 14;
+    BoundaryInfo & boundary = mesh.get_boundary_info();
+    for (const auto i : make_range(2))
+      for (const auto j : make_range(2))
+        {
+          const dof_id_type e = 2 * i + j, n0 = 4 * e;
+          const Real x0 = 0.5 * j, y0 = 0.5 * i;
+          mesh.add_point(Point(x0, y0), n0);
+          mesh.add_point(Point(x0 + 0.5, y0), n0 + 1);
+          mesh.add_point(Point(x0 + 0.5, y0 + 0.5), n0 + 2);
+          mesh.add_point(Point(x0, y0 + 0.5), n0 + 3);
+
+          Elem * elem = mesh.add_elem(Elem::build_with_id(QUAD4, e));
+          for (const auto n : make_range(4))
+            elem->set_node(n, mesh.node_ptr(n0 + n));
+          boundary.add_side(elem, j ? 3 : 1, j ? col1_left : col0_right);
+          boundary.add_side(elem, i ? 0 : 2, i ? row1_bottom : row0_top);
+        }
+
+    mesh.add_disjoint_neighbor_boundary_pairs(col0_right, col1_left, RealVectorValue());
+    mesh.add_disjoint_neighbor_boundary_pairs(row0_top, row1_bottom, RealVectorValue());
+    mesh.prepare_for_use();
+
+    // Each local element neighbors the other element in its row
+    // through its interior vertical side, and the other element in its
+    // column through its interior horizontal side.
+    auto check_neighbors = [&mesh]()
+      {
+        for (const Elem * elem : mesh.active_local_element_ptr_range())
+          {
+            const dof_id_type i = elem->id() / 2, j = elem->id() % 2;
+            const dof_id_type row_neighbor = 2 * i + (1 - j);
+            const dof_id_type col_neighbor = 2 * (1 - i) + j;
+            CPPUNIT_ASSERT_EQUAL(row_neighbor, elem->neighbor_ptr(j ? 3 : 1)->id());
+            CPPUNIT_ASSERT_EQUAL(col_neighbor, elem->neighbor_ptr(i ? 0 : 2)->id());
+          }
+      };
+
+    // Every processor must give a node the same key. The copies of an
+    // interface node must share one key that no other node has.
+    auto check_keys = [&mesh]()
+      {
+        std::vector<dof_id_type> min_keys(mesh.max_node_id(), DofObject::invalid_id);
+        std::vector<dof_id_type> max_keys(mesh.max_node_id(), 0);
+        for (const Node * node : mesh.node_ptr_range())
+          min_keys[node->id()] = max_keys[node->id()] = mesh.disjoint_neighbor_node_key(*node);
+        mesh.comm().min(min_keys);
+        mesh.comm().max(max_keys);
+        CPPUNIT_ASSERT(min_keys == max_keys);
+
+        // The copies of each interface node: the junction at the
+        // center, then the bottom, top, left, and right of the cross
+        const std::vector<std::vector<dof_id_type>> copies_of_interface_nodes =
+          {{2, 7, 9, 12}, {1, 4}, {10, 15}, {3, 8}, {6, 13}};
+        std::set<dof_id_type> interface_keys;
+        for (const auto & copies : copies_of_interface_nodes)
+          {
+            const dof_id_type key = min_keys[copies[0]];
+            CPPUNIT_ASSERT(key != DofObject::invalid_id);
+            for (const auto n : copies)
+              CPPUNIT_ASSERT_EQUAL(key, min_keys[n]);
+            interface_keys.insert(key);
+          }
+        CPPUNIT_ASSERT_EQUAL(copies_of_interface_nodes.size(), interface_keys.size());
+        return min_keys;
+      };
+
+    check_neighbors();
+    const std::vector<dof_id_type> keys = check_keys();
+
+    // Seed the keys again on the distributed mesh. A processor may
+    // hold only some copies of the center node.
+    for (Node * node : mesh.node_ptr_range())
+      mesh.set_disjoint_neighbor_node_key(*node, DofObject::invalid_id);
+    mesh.find_neighbors();
+    check_neighbors();
+    CPPUNIT_ASSERT(keys == check_keys());
+
+    // Open every interface. The keys must give the same neighbors.
+    for (Elem * elem : mesh.element_ptr_range())
+      for (Node & node : elem->node_ref_range())
+        node += Point(0.25 * (elem->id() % 2), 0.25 * (elem->id() / 2)); // (column, row)
+    mesh.find_neighbors();
+    check_neighbors();
   }
 
   void testStitchingDiscontinuousBoundaries()
@@ -632,11 +826,69 @@ private:
       CPPUNIT_ASSERT(std::string(e.what()).find("Disjoint neighbor boundary pairing mismatch") != std::string::npos);
     }
   }
+
+  void testConformingDisjointSidesError()
+  {
+    LOG_UNIT_TEST;
+
+    // Two quads that share the nodes of their interface side. A
+    // replicated mesh makes every processor throw.
+    ReplicatedMesh mesh(*TestCommWorld, 2);
+    MeshTools::Generation::build_square(mesh, 2, 1, 0., 1., 0., 1., QUAD4);
+
+    BoundaryInfo & boundary = mesh.get_boundary_info();
+    boundary.add_side(mesh.elem_ptr(0), 1, interface_left_id);
+    boundary.add_side(mesh.elem_ptr(1), 3, interface_right_id);
+    mesh.add_disjoint_neighbor_boundary_pairs(interface_left_id, interface_right_id);
+
+    for (auto & node : mesh.node_ptr_range())
+      mesh.set_disjoint_neighbor_node_key(*node, node->id());
+
+    bool threw = false;
+    try
+      {
+        mesh.find_neighbors();
+      }
+    catch (const std::exception & e)
+      {
+        threw = true;
+        CPPUNIT_ASSERT(std::string(e.what()).find("shares its nodes") != std::string::npos);
+      }
+    CPPUNIT_ASSERT(threw);
+  }
+
+  void testMissingNodeKeyError()
+  {
+    LOG_UNIT_TEST;
+
+    // A pair without a translation can't give its vertices keys from
+    // their positions. A replicated mesh makes every processor throw.
+    ReplicatedMesh mesh(*TestCommWorld, 2);
+    MeshTools::Generation::build_square(mesh, 2, 1, 0., 1., 0., 1., QUAD4);
+
+    BoundaryInfo & boundary = mesh.get_boundary_info();
+    boundary.add_side(mesh.elem_ptr(0), 1, interface_left_id);
+    boundary.add_side(mesh.elem_ptr(1), 3, interface_right_id);
+    mesh.add_disjoint_neighbor_boundary_pairs(interface_left_id, interface_right_id);
+
+    bool threw = false;
+    try
+      {
+        mesh.find_neighbors();
+      }
+    catch (const std::exception & e)
+      {
+        threw = true;
+        CPPUNIT_ASSERT(std::string(e.what()).find("has no disjoint neighbor node key") != std::string::npos);
+      }
+    CPPUNIT_ASSERT(threw);
+  }
 #endif // LIBMESH_ENABLE_EXCEPTIONS
 
 
 
-  void build_two_disjoint_elems(Mesh &mesh, bool add_pair = true, const Point &translate_vec = Point(0.0, 0.0, 0.0))
+  void build_two_disjoint_elems(Mesh &mesh, bool add_pair = true, const Point &translate_vec = Point(0.0, 0.0, 0.0),
+                                bool add_node_keys = false, bool allow_renumbering = false)
   {
     // Domain: x in (0, 1), y in (0, 1)
     // Split into two subdomains:
@@ -702,12 +954,23 @@ private:
 
     // This is the key testing step: inform libMesh about the disjoint neighbor boundary pairs
     // And, in `prepare_for_use()`, libMesh will set up the disjoint neighbor relationships.
-    if (add_pair)
+    if (add_pair && !add_node_keys)
       mesh.add_disjoint_neighbor_boundary_pairs(interface_left_id, interface_right_id, RealVectorValue(0.0, 0.0, 0.0));
 
-    // libMesh shouldn't renumber, or our based-on-initial-id
-    // assertions later may fail.
-    mesh.allow_renumbering(false);
+    // Give each pair of duplicated interface nodes a shared key
+    if (add_node_keys)
+      {
+        mesh.add_disjoint_neighbor_boundary_pairs(interface_left_id, interface_right_id);
+        for (const auto & [left, right] : {std::make_pair(1, 4), std::make_pair(3, 6)})
+          {
+            mesh.set_disjoint_neighbor_node_key(mesh.node_ref(left), left);
+            mesh.set_disjoint_neighbor_node_key(mesh.node_ref(right), left);
+          }
+      }
+
+    // Unless the caller allows it, libMesh shouldn't renumber, or our
+    // based-on-initial-id assertions later may fail.
+    mesh.allow_renumbering(allow_renumbering);
 
     mesh.prepare_for_use();
   }

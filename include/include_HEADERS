@@ -18,6 +18,7 @@ include_HEADERS =  \
         libmesh_config.h \
         base/constraint_elimination_dof_map.h \
         base/dirichlet_boundaries.h \
+        base/disjoint_neighbor_boundary.h \
         base/dof_map.h \
         base/dof_map_base.h \
         base/dof_object.h \
@@ -158,6 +159,7 @@ include_HEADERS =  \
         geom/face_inf_quad6.h \
         geom/face_polygon.h \
         geom/face_quad.h \
+        geom/face_quad16.h \
         geom/face_quad4.h \
         geom/face_quad4_shell.h \
         geom/face_quad8.h \

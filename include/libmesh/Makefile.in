@@ -549,9 +549,10 @@ vtkversion = @vtkversion@
 # include the magic script!
 EXTRA_DIST = rebuild_makefile.sh
 BUILT_SOURCES = constraint_elimination_dof_map.h \
-	dirichlet_boundaries.h dof_map.h dof_map_base.h dof_object.h \
-	factory.h float128_shims.h getpot.h id_types.h libmesh.h \
-	libmesh_abort.h libmesh_augment_std_namespace.h libmesh_base.h \
+	dirichlet_boundaries.h disjoint_neighbor_boundary.h dof_map.h \
+	dof_map_base.h dof_object.h factory.h float128_shims.h \
+	getpot.h id_types.h libmesh.h libmesh_abort.h \
+	libmesh_augment_std_namespace.h libmesh_base.h \
 	libmesh_common.h libmesh_device.h libmesh_documentation.h \
 	libmesh_exceptions.h libmesh_logging.h libmesh_singleton.h \
 	libmesh_version.h multi_predicates.h periodic_boundaries.h \
@@ -987,6 +988,9 @@ constraint_elimination_dof_map.h: $(top_srcdir)/include/base/constraint_eliminat
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 dirichlet_boundaries.h: $(top_srcdir)/include/base/dirichlet_boundaries.h
+	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
+
+disjoint_neighbor_boundary.h: $(top_srcdir)/include/base/disjoint_neighbor_boundary.h
 	$(AM_V_GEN)rm -f $@ && $(LN_S) -f $< $@
 
 dof_map.h: $(top_srcdir)/include/base/dof_map.h

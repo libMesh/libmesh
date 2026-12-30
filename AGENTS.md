@@ -155,6 +155,9 @@ bugfix and a new unit test covering it, in separate commits.
   inputs, expected output, or requirements.
 - Select unit tests with `./unit_tests-<method> --re "<regex>"`. A bare suite
   name is not a filter and runs the whole suite.
+- Run `unit_tests-<method>` directly with `--option-with-dashes
+  --option_with_underscores 3`, as `tests/run_unit_tests.sh` does. Without
+  them, `GetPotTest::testCommandLine` fails.
 
 ## 8. Goal-Driven Execution
 

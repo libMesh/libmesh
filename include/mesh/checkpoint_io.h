@@ -184,6 +184,15 @@ public:
   bool version_at_least_1_7() const;
 
   /**
+   * \returns \p true if the current file has an XDR/XDA version that
+   * matches or exceeds 1.8
+   *
+   * As of this version we encode which disjoint neighbor boundary
+   * pairs have a translation.
+   */
+  bool version_at_least_1_8() const;
+
+  /**
    * Get/Set the processor id or processor ids to use.
    *
    * The default processor_id to use is the processor_id() of the
@@ -326,13 +335,17 @@ private:
 
   /**
    * Read disjoint neighbor boundary pairs: the two boundary ids of
-   * each pair, and the LIBMESH_DIM translation components of each
-   * pair
+   * each pair, whether each pair has a translation, and the
+   * LIBMESH_DIM translation components of each pair that has one.
+   * Without \p read_has_translation, as in files older than version
+   * 1.8, every pair has a translation.
    */
   template <typename file_id_type>
   void read_disjoint_neighbor_boundary_pairs
     (Xdr & io,
+     bool read_has_translation,
      std::vector<file_id_type> & pair_ids,
+     std::vector<file_id_type> & has_translation,
      std::vector<Real> & translations);
 
   /**
