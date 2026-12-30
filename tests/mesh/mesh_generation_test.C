@@ -1,4 +1,5 @@
 #include <libmesh/libmesh.h>
+#include <libmesh/boundary_info.h>
 #include <libmesh/distributed_mesh.h>
 #include <libmesh/elem.h>
 #include <libmesh/cell_c0polyhedron.h>
@@ -277,6 +278,22 @@ public:
             libmesh_error();
           }
       }
+
+    // Every node of a boundary side belongs to that side's nodeset
+    const BoundaryInfo & bi = mesh.get_boundary_info();
+    std::vector<boundary_id_type> side_ids;
+    bool nodesets_complete = true;
+    for (const auto & elem : mesh.active_local_element_ptr_range())
+      for (auto s : elem->side_index_range())
+        {
+          bi.boundary_ids(elem, s, side_ids);
+          for (const auto bcid : side_ids)
+            for (const auto n : elem->nodes_on_side(s))
+              if (!bi.has_boundary_id(elem->node_ptr(n), bcid))
+                nodesets_complete = false;
+        }
+    mesh.comm().min(nodesets_complete);
+    CPPUNIT_ASSERT(nodesets_complete);
 
     // Our bounding boxes can be loose on higher order elements, but
     // we can at least assert that they're not too tight
