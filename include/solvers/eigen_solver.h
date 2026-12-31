@@ -33,6 +33,7 @@
 
 // C++ includes
 #include <memory>
+#include <string>
 
 namespace libMesh
 {
@@ -319,6 +320,18 @@ public:
    */
   void set_solver_configuration(SolverConfiguration & solver_configuration);
 
+  /**
+   * Sets the solver-package options prefix. The solver applies it
+   * each time init() creates its solver-package object, so the prefix
+   * persists through clear().
+   */
+  void set_options_prefix(std::string prefix) { _options_prefix = std::move(prefix); }
+
+  /**
+   * \returns The options prefix of this solver. See set_options_prefix().
+   */
+  const std::string & options_prefix() const { return _options_prefix; }
+
 protected:
 
   /**
@@ -350,6 +363,11 @@ protected:
   Real _target_val;
 
   bool _close_matrix_before_solve;
+
+  /**
+   * Prefix for solver-package options. See set_options_prefix().
+   */
+  std::string _options_prefix;
 };
 
 } // namespace libMesh

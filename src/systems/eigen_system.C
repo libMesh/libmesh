@@ -240,6 +240,8 @@ EigenSystem::solve_helper(SparseMatrix<Number> * const A,
 
   std::pair<unsigned int, unsigned int> solve_data;
 
+  eigen_solver->set_options_prefix(this->options_prefix());
+
   // call the solver depending on the type of eigenproblem
 
   if (_use_shell_matrices)

@@ -109,6 +109,7 @@ void EigenTimeSolver::solve ()
   //libmesh_here();
   if (!this->quiet)
     libMesh::out << "Calling the EigenSolver." << std::endl;
+  eigen_solver->set_options_prefix(_system.options_prefix());
   std::tie(this->n_converged_eigenpairs, this->n_iterations_reqd) =
     eigen_solver->solve_generalized (_system.get_system_matrix(),
                                      _system.get_matrix ("B"),

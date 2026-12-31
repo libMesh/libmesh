@@ -61,6 +61,7 @@ void ReducedSparseMatrix<T>::init(ParallelType)
   const numeric_index_type n_local = _reduced_dof_map.n_local_dofs();
 
   _reduced = std::make_unique<PetscMatrix<T>>(this->comm());
+  _reduced->set_options_prefix(this->options_prefix());
   _reduced->init(
       n, n, n_local, n_local, _reduced_dof_map.reduced_n_nz(), _reduced_dof_map.reduced_n_oz());
   this->adopt_reduced_matrix();
@@ -76,6 +77,7 @@ void ReducedSparseMatrix<T>::init(const numeric_index_type m,
                                   const numeric_index_type blocksize)
 {
   _reduced = std::make_unique<PetscMatrix<T>>(this->comm());
+  _reduced->set_options_prefix(this->options_prefix());
   _reduced->init(m, n, m_l, n_l, nnz, noz, blocksize);
   this->adopt_reduced_matrix();
 }
