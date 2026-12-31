@@ -34,6 +34,24 @@
 #include "timpi/parallel_sync.h"
 
 
+namespace // Helper functions
+{
+  // Return an id, greater than or equal to max_id, such that the
+  // residue mod nproc_plus_one is equal to pid.  This is used in
+  // practice to ensure that new id creation is either independent
+  // (for pid < nproc) or synchronized (for pid == nproc) between
+  // processors.
+  template <typename IdType>
+  IdType next_free_id(const IdType max_id,
+                      const libMesh::processor_id_type nproc_plus_one,
+                      const libMesh::processor_id_type pid)
+  {
+    const IdType base = (max_id / nproc_plus_one) * nproc_plus_one;
+    IdType checkval = base + pid;
+    return checkval >= max_id ? checkval : (checkval + nproc_plus_one);
+  }
+}
+
 namespace libMesh
 {
 
@@ -226,12 +244,12 @@ DistributedMesh::DistributedMesh (const MeshBase & other_mesh, bool other_is_dis
   // update_parallel_id_counts() does via the set_next_ids() method. For
   // the unique id counters we copy other_mesh's own local next_unique_id()
   // and derive the next available unique ids
-  // (partitioned and unpartitioned) via set_next_unique_ids().
+  // (partitioned and unpartitioned) via set_next_unique_id().
   if (!other_is_distributed_type)
     {
       this->set_next_ids();
 #ifdef LIBMESH_ENABLE_UNIQUE_ID
-      this->set_next_unique_ids(other_mesh.next_unique_id());
+      this->set_next_unique_id(other_mesh.next_unique_id());
 #endif
     }
 
@@ -271,62 +289,19 @@ void DistributedMesh::move_nodes_and_elements(MeshBase && other_meshbase)
 
 void DistributedMesh::set_next_ids()
 {
-  _next_free_unpartitioned_elem_id =
-    ((_max_elem_id-1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->n_processors();
-  _next_free_local_elem_id =
-    ((_max_elem_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->processor_id();
+  // We reserve the creation of new ids whose residue mod
+  // (n_processors()+1) is N to rank N, or to the synchronous creation
+  // of unpartitioned objects for N == n_processors().
+  const processor_id_type nproc = this->n_processors();
+  const processor_id_type nproc_plus_one = nproc + 1;
 
-  _next_free_unpartitioned_node_id =
-    ((_max_node_id-1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->n_processors();
-  _next_free_local_node_id =
-    ((_max_node_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->processor_id();
+  _next_free_unpartitioned_elem_id = next_free_id(_max_elem_id, nproc_plus_one, nproc);
+  _next_free_local_elem_id = next_free_id(_max_elem_id, nproc_plus_one, this->processor_id());
+
+  _next_free_unpartitioned_node_id = next_free_id(_max_node_id, nproc_plus_one, nproc);
+  _next_free_local_node_id = next_free_id(_max_node_id, nproc_plus_one, this->processor_id());
 }
 
-#ifdef LIBMESH_ENABLE_UNIQUE_ID
-void DistributedMesh::set_next_unique_ids(unique_id_type parallel_max_unique_id)
-{
-  // Unique ids are laid out in repeating groups of (n_processors()+1)
-  // consecutive integers ("alignment" here means a value's position, i.e.
-  // its residue mod (n_processors()+1), within one of these groups). In
-  // every group, the first n_processors() slots (residues 0..n_processors()-1)
-  // are each permanently earmarked for one processor's locally-owned
-  // objects, and the last slot (residue n_processors()) is permanently
-  // earmarked for unpartitioned objects.
-  //
-  // parallel_max_unique_id carries no guarantee of landing on any
-  // particular residue, so rather than simply offsetting it by
-  // processor_id()/n_processors(), we have to explicitly round up to the
-  // start of the next full, entirely-unused group before adding this
-  // processor's (or the unpartitioned pool's) fixed offset into that group.
-  //
-  // (parallel_max_unique_id - 1) / (n_processors()+1) + 1 is the standard
-  // integer idiom for ceil(parallel_max_unique_id / (n_processors()+1)):
-  // the number of complete groups needed to reach at least past the
-  // current max id. Multiplying back by (n_processors()+1) gives the first
-  // id of the next group that is guaranteed to be entirely unused; adding
-  // n_processors(), the unpartitioned pool's fixed offset within a group,
-  // lands on that pool's reserved slot in that group.
-  _next_unpartitioned_unique_id =
-      ((parallel_max_unique_id - 1) / (this->n_processors() + 1) + 1) *
-          (this->n_processors() + 1) +
-      this->n_processors();
-
-  // Same idiom, but shifted by (n_processors()-1) before dividing so that
-  // the rounding accounts for processor_id() possibly being less than the
-  // residue the raw max id already occupies within its group; this can
-  // land this processor's slot in the same group as the unpartitioned
-  // pool's above, or push it into the following group, depending on where
-  // the max id and this processor's offset happen to fall.
-  _next_unique_id =
-      ((parallel_max_unique_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-          (this->n_processors() + 1) +
-      this->processor_id();
-}
-#endif
 
 // We use cached values for these so they can be called
 // from one processor without bothering the rest, but
@@ -344,12 +319,12 @@ void DistributedMesh::update_parallel_id_counts()
 
   this->set_next_ids();
 
-  // set_next_unique_ids() needs the true parallel max unique id (not just
+  // set_next_unique_id() needs the true parallel max unique id (not just
   // this processor's possibly-stale cached _next_unique_id) since the whole
   // point of this function is to recompute counters that may have drifted
   // out of sync.
 #ifdef LIBMESH_ENABLE_UNIQUE_ID
-  this->set_next_unique_ids(this->parallel_max_unique_id());
+  this->set_next_unique_id(this->parallel_max_unique_id());
 #endif
 
   _n_constraint_rows = this->count_constraint_rows();
@@ -422,13 +397,14 @@ unique_id_type DistributedMesh::parallel_max_unique_id() const
 
 void DistributedMesh::set_next_unique_id(unique_id_type id)
 {
-  _next_unique_id = id;
-  _next_unpartitioned_unique_id =
-    ((_next_unique_id-1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->n_processors();
-  _next_unique_id =
-    ((_next_unique_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-    (this->n_processors() + 1) + this->processor_id();
+  // We reserve the creation of new ids whose residue mod
+  // (n_processors()+1) is N to rank N, or to the synchronous creation
+  // of unpartitioned objects for N == n_processors().
+  const processor_id_type nproc = this->n_processors();
+  const processor_id_type nproc_plus_one = nproc + 1;
+
+  _next_unpartitioned_unique_id = next_free_id(id, nproc_plus_one, nproc);
+  _next_unique_id = next_free_id(id, nproc_plus_one, this->processor_id());
 }
 #endif
 
@@ -630,13 +606,9 @@ Elem * DistributedMesh::add_elem (Elem * e)
                             static_cast<dof_id_type>(e->id()+1));
 
     if (_next_free_unpartitioned_elem_id < _max_elem_id)
-      _next_free_unpartitioned_elem_id =
-        ((_max_elem_id-1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->n_processors();
+      _next_free_unpartitioned_elem_id = next_free_id(_max_elem_id, this->n_processors()+1, this->n_processors());
     if (_next_free_local_elem_id < _max_elem_id)
-      _next_free_local_elem_id =
-        ((_max_elem_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->processor_id();
+      _next_free_local_elem_id = next_free_id(_max_elem_id, this->n_processors()+1, this->processor_id());
 
 #ifndef NDEBUG
     // We need a const dofobject_container so we don't inadvertently create
@@ -677,12 +649,7 @@ Elem * DistributedMesh::add_elem (Elem * e)
         }
     }
   else
-    {
-      _next_unique_id = std::max(_next_unique_id, e->unique_id()+1);
-      _next_unique_id =
-        ((_next_unique_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->processor_id();
-    }
+    _next_unique_id = next_free_id(e->unique_id()+1, this->n_processors()+1, this->processor_id());
 #endif
 
   // Unpartitioned elems should be added on every processor
@@ -742,12 +709,7 @@ Elem * DistributedMesh::insert_elem (Elem * e)
         }
     }
   else
-    {
-      _next_unique_id = std::max(_next_unique_id, e->unique_id()+1);
-      _next_unique_id =
-        ((_next_unique_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->processor_id();
-    }
+    _next_unique_id = next_free_id(e->unique_id()+1, this->n_processors()+1, this->processor_id());
 #endif
 
   // Try to make the cached elem data more accurate
@@ -920,13 +882,9 @@ Node * DistributedMesh::add_node (Node * n)
                             static_cast<dof_id_type>(n->id()+1));
 
     if (_next_free_unpartitioned_node_id < _max_node_id)
-      _next_free_unpartitioned_node_id =
-        ((_max_node_id-1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->n_processors();
+      _next_free_unpartitioned_node_id = next_free_id(_max_node_id, this->n_processors()+1, this->n_processors());
     if (_next_free_local_node_id < _max_node_id)
-      _next_free_local_node_id =
-        ((_max_node_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->processor_id();
+      _next_free_local_node_id = next_free_id(_max_node_id, this->n_processors()+1, this->processor_id());
 
 #ifndef NDEBUG
     // We need a const dofobject_container so we don't inadvertently create
@@ -962,12 +920,7 @@ Node * DistributedMesh::add_node (Node * n)
         }
     }
   else
-    {
-      _next_unique_id = std::max(_next_unique_id, n->unique_id()+1);
-      _next_unique_id =
-        ((_next_unique_id + this->n_processors() - 1) / (this->n_processors() + 1) + 1) *
-        (this->n_processors() + 1) + this->processor_id();
-    }
+    _next_unique_id = next_free_id(n->unique_id()+1, this->n_processors()+1, this->processor_id());
 #endif
 
   // A new node invalidates any cached node ranges
