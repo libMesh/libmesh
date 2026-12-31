@@ -46,6 +46,7 @@ template <typename T> class TensorValue;
 namespace std
 {
 template <typename T>
+LIBMESH_DEVICE_INLINE
 auto norm(const libMesh::TypeVector<T> & vector) -> decltype(std::norm(T()));
 }
 
@@ -72,6 +73,7 @@ public:
    * Empty constructor.  Gives the vector 0 in \p LIBMESH_DIM
    * dimensions.
    */
+  LIBMESH_DEVICE_INLINE
   TypeVector  ();
 
 protected:
@@ -79,6 +81,7 @@ protected:
    * Constructor-from-T.  By default sets higher dimensional
    * entries to 0.
    */
+  LIBMESH_DEVICE_INLINE
   TypeVector (const T & x,
               const T & y=0,
               const T & z=0);
@@ -88,6 +91,7 @@ protected:
    * entries to 0.
    */
   template <typename Scalar1, typename Scalar2, typename Scalar3>
+  LIBMESH_DEVICE_INLINE
   TypeVector (typename
               std::enable_if<ScalarTraits<Scalar1>::value,
               const Scalar1>::type & x,
@@ -105,6 +109,7 @@ protected:
    * TypeVector<Complex> v = 0;
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   TypeVector (const Scalar & x,
               typename
               std::enable_if<ScalarTraits<Scalar>::value,
@@ -126,6 +131,7 @@ public:
    * Copy-constructor.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeVector (const TypeVector<T2> & p);
 
   /**
@@ -159,6 +165,7 @@ public:
   /**
    * \returns A const reference to the \f$ i^{th} \f$ entry of the vector.
    */
+  LIBMESH_DEVICE_INLINE
   const T & operator () (const unsigned int i) const;
   LIBMESH_DEVICE_INLINE
   const T & slice (const unsigned int i) const { return (*this)(i); }
@@ -166,6 +173,7 @@ public:
   /**
    * \returns A writable reference to the \f$ i^{th} \f$ entry of the vector.
    */
+  LIBMESH_DEVICE_INLINE
   T & operator () (const unsigned int i);
   LIBMESH_DEVICE_INLINE
   T & slice (const unsigned int i) { return (*this)(i); }
@@ -176,6 +184,7 @@ public:
    * \returns A copy of the result, this vector is unchanged.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeVector<typename CompareTypes<T, T2>::supertype>
   operator + (const TypeVector<T2> &) const;
 
@@ -185,12 +194,14 @@ public:
    * \returns A reference to *this.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   const TypeVector<T> & operator += (const TypeVector<T2> &);
 
   /**
    * Add to this vector without creating a temporary.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   void add (const TypeVector<T2> &);
 
   /**
@@ -206,6 +217,7 @@ public:
    * \returns A copy of the result, this vector is unchanged.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeVector<typename CompareTypes<T, T2>::supertype>
   operator - (const TypeVector<T2> &) const;
 
@@ -215,12 +227,14 @@ public:
    * \returns A reference to *this.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   const TypeVector<T> & operator -= (const TypeVector<T2> &);
 
   /**
    * Subtract from this vector without creating a temporary.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   void subtract (const TypeVector<T2> &);
 
   /**
@@ -234,6 +248,7 @@ public:
   /**
    * \returns The negative of this vector in a separate copy.
    */
+  LIBMESH_DEVICE_INLINE
   TypeVector<T> operator - () const;
 
   /**
@@ -242,6 +257,7 @@ public:
    * \returns A copy of the result, this vector is unchanged.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   typename std::enable_if<
     ScalarTraits<Scalar>::value,
     TypeVector<typename CompareTypes<T, Scalar>::supertype>>::type
@@ -252,6 +268,7 @@ public:
    *
    * \returns A reference to *this.
    */
+  LIBMESH_DEVICE_INLINE
   const TypeVector<T> & operator *= (const T &);
 
   /**
@@ -260,6 +277,7 @@ public:
    * \returns A copy of the result, this vector is unchanged.
    */
   template <typename Scalar>
+  LIBMESH_DEVICE_INLINE
   typename std::enable_if<
     ScalarTraits<Scalar>::value,
     TypeVector<typename CompareTypes<T, Scalar>::supertype>>::type
@@ -270,6 +288,7 @@ public:
    *
    * \returns A reference to *this.
    */
+  LIBMESH_DEVICE_INLINE
   const TypeVector<T> & operator /= (const T &);
 
   /**
@@ -279,6 +298,7 @@ public:
    * \note The vectors may contain different numeric types.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   typename CompareTypes<T, T2>::supertype
   operator * (const TypeVector<T2> &) const;
 
@@ -294,6 +314,7 @@ public:
    * \returns The cross product of this vector with \p v.
    */
   template <typename T2>
+  LIBMESH_DEVICE_INLINE
   TypeVector<typename CompareTypes<T, T2>::supertype>
   cross(const TypeVector<T2> & v) const;
 
@@ -307,12 +328,14 @@ public:
    * \returns The magnitude of the vector, i.e. the square-root of the
    * sum of the elements squared.
    */
+  LIBMESH_DEVICE_INLINE
   auto norm() const;
 
   /**
    * \returns The magnitude of the vector squared, i.e. the sum of the
    * element magnitudes squared.
    */
+  LIBMESH_DEVICE_INLINE
   auto norm_sq() const;
 
   /**
@@ -1022,8 +1045,16 @@ bool TypeVector<T>::is_zero() const
 }
 
 template <>
+LIBMESH_DEVICE_INLINE
 auto
-TypeVector<bool>::l1_norm() const;
+TypeVector<bool>::l1_norm() const
+{
+  bool ret{};
+  for (const auto i : make_range(libmesh_dim))
+    ret += _coords[i];
+
+  return ret;
+}
 
 template <typename T>
 LIBMESH_DEVICE_INLINE
