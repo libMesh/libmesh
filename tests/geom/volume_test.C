@@ -12,12 +12,14 @@
 #include <libmesh/enum_to_string.h>
 #include <libmesh/tensor_value.h>
 #include <libmesh/enum_elem_quality.h>
+#include <libmesh/elem_quality.h>
 
 // unit test includes
 #include "test_comm.h"
 #include "libmesh_cppunit.h"
 
 // C++ includes
+#include <algorithm>
 #include <iomanip>
 
 using namespace libMesh;
@@ -42,6 +44,7 @@ public:
   CPPUNIT_TEST( testQuad4Warpage );
   CPPUNIT_TEST( testQuad4MinMaxAngle );
   CPPUNIT_TEST( testQuad4Jacobian );
+  CPPUNIT_TEST( testQuad4ShapeAndSkew );
   CPPUNIT_TEST( testQuad4SkewAngle );
   CPPUNIT_TEST( testHex8SkewAngle );
   CPPUNIT_TEST( testQuad4Size );
@@ -828,6 +831,38 @@ public:
       // 2b) Rhombus with interior angle theta=pi/3.
       test_rhombus_quad(libMesh::pi / 3);
     }
+  }
+
+  void testQuad4ShapeAndSkew()
+  {
+    LOG_UNIT_TEST;
+
+    // A 2:1 rectangle has orthogonal edges (skew = 1), but its
+    // shape is 2ab/(a^2 + b^2) = 4/5.
+    std::vector<Point> pts = {Point(0, 0, 0), Point(2, 0, 0), Point(2, 1, 0), Point(0, 1, 0)};
+    auto [elem, nodes] = this->construct_elem(pts, QUAD4);
+    libmesh_ignore(nodes);
+
+    const auto metrics = Quality::valid(elem->type());
+    for (const auto q : {SHAPE, SKEW})
+      {
+        CPPUNIT_ASSERT(std::find(metrics.begin(), metrics.end(), q) != metrics.end());
+        const auto bounds = elem->qual_bounds(q);
+        LIBMESH_ASSERT_FP_EQUAL(0.3, bounds.first, TOLERANCE);
+        LIBMESH_ASSERT_FP_EQUAL(1., bounds.second, TOLERANCE);
+      }
+
+    LIBMESH_ASSERT_FP_EQUAL(0.8, elem->quality(SHAPE), TOLERANCE);
+    LIBMESH_ASSERT_FP_EQUAL(1., elem->quality(SKEW), TOLERANCE);
+
+    if constexpr (LIBMESH_DIM > 2)
+      {
+        // Rotate the rectangle into the xz plane.
+        elem->point(2) = Point(2, 0, 1);
+        elem->point(3) = Point(0, 0, 1);
+        LIBMESH_ASSERT_FP_EQUAL(0.8, elem->quality(SHAPE), TOLERANCE);
+        LIBMESH_ASSERT_FP_EQUAL(1., elem->quality(SKEW), TOLERANCE);
+      }
   }
 
   void testQuad4SkewAngle()
