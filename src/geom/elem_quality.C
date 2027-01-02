@@ -430,6 +430,8 @@ std::vector<ElemQuality> Quality::valid(const ElemType t)
           MIN_ANGLE,
           MAX_DIHEDRAL_ANGLE,
           MIN_DIHEDRAL_ANGLE,
+          SHAPE,
+          SKEW,
           SKEW_ANGLE,
           STRETCH,
           TAPER,

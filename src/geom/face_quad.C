@@ -363,10 +363,12 @@ Real Quad::quality (const ElemQuality q) const
         typedef std::array<Real, 4> Array4;
         typedef std::array<Real, 6> Array6;
 
-        // x, y, z node coordinates.
-        std::vector<Real>
+        // Embed planar coordinates in the 3x2 Jacobians with z = 0.
+        const Array4
           x = {this->point(0)(0), this->point(1)(0), this->point(2)(0), this->point(3)(0)},
-          y = {this->point(0)(1), this->point(1)(1), this->point(2)(1), this->point(3)(1)},
+          y = {this->point(0)(1), this->point(1)(1), this->point(2)(1), this->point(3)(1)};
+        Array4 z{};
+        if constexpr (LIBMESH_DIM > 2)
           z = {this->point(0)(2), this->point(1)(2), this->point(2)(2), this->point(3)(2)};
 
         // Nodal Jacobians. These are 3x2 matrices, hence we represent
@@ -590,6 +592,12 @@ std::pair<Real, Real> Quad::qual_bounds (const ElemQuality q) const
 
     case SCALED_JACOBIAN:
       bounds.first  = 0.5;
+      bounds.second = 1.;
+      break;
+
+    case SHAPE:
+    case SKEW:
+      bounds.first  = 0.3;
       bounds.second = 1.;
       break;
 
